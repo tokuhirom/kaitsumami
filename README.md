@@ -188,3 +188,9 @@ feedla の `FR_BACKUP_*` と同じ形です。prefix は分けてあるので、
 [tagpr](https://github.com/Songmu/tagpr) で管理しています。main に変更が入るとリリース用の PR ができ、
 それをマージするとタグが付き、GoReleaser がバイナリを GitHub Releases に、イメージを ghcr.io に出します。
 失敗したときは、release ワークフローをタグ名を指定して手動で動かします。
+
+## ライセンス
+
+[MIT License](LICENSE)
+
+ghcr.io のイメージには Alpine Linux のパッケージ(ffmpeg など)も入っています。それらには、それぞれのライセンスが適用されます。

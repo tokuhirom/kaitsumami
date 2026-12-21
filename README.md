@@ -35,12 +35,16 @@ RSS リーダーに入れる URL は、トップページの下にあります�
 
 ### Docker
 
+リリースごとに、ffmpeg 入りのイメージ(linux/amd64 と linux/arm64)を `ghcr.io/tokuhirom/kaitsumami` に置いています。
+
 ```sh
-docker build -t kaitsumami .
 docker run -d --name kaitsumami -p 127.0.0.1:8090:8090 -v kaitsumami:/data \
-  -e KT_AI_API_KEY -e KT_ADMIN_PASSWORD -e KT_BASE_URL=https://kaitsumami.example.com kaitsumami
+  -e KT_AI_API_KEY -e KT_ADMIN_PASSWORD -e KT_BASE_URL=https://kaitsumami.example.com \
+  ghcr.io/tokuhirom/kaitsumami:latest
 docker exec kaitsumami kaitsumami url
 ```
+
+タグは `latest` か、`2026.1222.0` のようなバージョンです。DB とバックアップは `/data` に入ります。
 
 ### API キーなしで試す
 
@@ -171,10 +175,22 @@ feedla の `FR_BACKUP_*` と同じ形です。prefix は分けてあるので、
 - Apple の検索 API(iTunes Search API)。フィードの URL が入る `feedUrl` は、Apple の説明ページには載っていません。
 - さくらのオブジェクトストレージへの保存と復元。
 - 実際の番組のフィードと音声。
-- Docker イメージのビルドと、ブラウザでの見た目。
+- ブラウザでの見た目。
 
 ## いまの制約
 
 - さくらの AI Engine は時刻を返さないので、全文は25分ごとの区切りで表示します。区切りの境目の言葉は欠けることがあります。
 - 文字起こしは生のままで、清書はしていません。
 - Spotify だけで配信している番組は、フィードがないので扱えません。
+
+## リリース
+
+[tagpr](https://github.com/Songmu/tagpr) で管理しています。main に変更が入るとリリース用の PR ができ、
+それをマージするとタグが付き、GoReleaser がバイナリを GitHub Releases に、イメージを ghcr.io に出します。
+失敗したときは、release ワークフローをタグ名を指定して手動で動かします。
+
+## ライセンス
+
+[MIT License](LICENSE)
+
+ghcr.io のイメージには Alpine Linux のパッケージ(ffmpeg など)も入っています。それらには、それぞれのライセンスが適用されます。

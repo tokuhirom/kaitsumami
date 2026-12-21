@@ -1,0 +1,67 @@
+version: 2
+
+project_name: kaitsumami
+
+builds:
+  - id: kaitsumami
+    main: ./cmd/kaitsumami
+    binary: kaitsumami
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - id: kaitsumami
+    ids: [kaitsumami]
+    formats: [tar.gz]
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+
+checksum:
+  name_template: checksums.txt
+
+# tagpr はリリースを作らない(.tagpr の release = false)ので、リリースノートは
+# GoReleaser が GitHub の自動生成ノートで作る。
+changelog:
+  use: github-native
+
+dockers:
+  - id: kaitsumami-linux-amd64
+    ids: [kaitsumami]
+    goos: linux
+    goarch: amd64
+    dockerfile: Dockerfile.goreleaser
+    use: buildx
+    image_templates:
+      - "ghcr.io/tokuhirom/kaitsumami:{{ .Version }}-amd64"
+    build_flag_templates:
+      - --platform=linux/amd64
+      - --label=org.opencontainers.image.source=https://github.com/tokuhirom/kaitsumami
+  - id: kaitsumami-linux-arm64
+    ids: [kaitsumami]
+    goos: linux
+    goarch: arm64
+    dockerfile: Dockerfile.goreleaser
+    use: buildx
+    image_templates:
+      - "ghcr.io/tokuhirom/kaitsumami:{{ .Version }}-arm64"
+    build_flag_templates:
+      - --platform=linux/arm64
+      - --label=org.opencontainers.image.source=https://github.com/tokuhirom/kaitsumami
+
+docker_manifests:
+  - name_template: "ghcr.io/tokuhirom/kaitsumami:{{ .Version }}"
+    image_templates:
+      - "ghcr.io/tokuhirom/kaitsumami:{{ .Version }}-amd64"
+      - "ghcr.io/tokuhirom/kaitsumami:{{ .Version }}-arm64"
+  - name_template: "ghcr.io/tokuhirom/kaitsumami:latest"
+    image_templates:
+      - "ghcr.io/tokuhirom/kaitsumami:{{ .Version }}-amd64"
+      - "ghcr.io/tokuhirom/kaitsumami:{{ .Version }}-arm64"

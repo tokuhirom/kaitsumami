@@ -1,0 +1,54 @@
+name: tagpr
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+  actions: write
+
+# 連続して main にマージすると tagpr が並行実行され、作業ブランチ (tagpr-temp) を
+# 互いに消し合って失敗するため、直列に実行する。
+concurrency:
+  group: tagpr
+  cancel-in-progress: false
+
+jobs:
+  tagpr:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tagpr.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: tagpr
+        uses: Songmu/tagpr@d1b8138b7a31075141b6cd64103de9485ced7ac9 # v1.20.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # GITHUB_TOKEN で作られたリリース PR の pull_request ワークフローは承認待ちになり
+      # 自動では走らないため、ci を workflow_dispatch でリリース PR のブランチに対して起動する。
+      - name: Run ci on release PR
+        # On the run that tags a merged release PR, tagpr still reports that PR,
+        # but its branch is gone, so dispatching CI fails and skips the release.
+        if: steps.tagpr.outputs.tag == '' && steps.tagpr.outputs.pull_request != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_REF: ${{ fromJSON(steps.tagpr.outputs.pull_request).head.ref }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD_REF"
+
+  # GITHUB_TOKEN で作成したタグの push は別ワークフロー (on.push.tags) を起動しないため、
+  # タグが作られたときは同じワークフローから release を直接呼び出す。
+  release:
+    needs: tagpr
+    if: needs.tagpr.outputs.tag != ''
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tagpr.outputs.tag }}

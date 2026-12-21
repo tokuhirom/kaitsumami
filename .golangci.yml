@@ -1,0 +1,22 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - unused
+    - unconvert
+    - misspell
+  settings:
+    errcheck:
+      exclude-functions:
+        - (*database/sql.Tx).Rollback
+        - (*database/sql.DB).Close
+        - (*database/sql.Rows).Close
+        - (*os.File).Close
+        - (*github.com/tokuhirom/kaitsumami/internal/store.Store).Close
+        - fmt.Fprintf
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

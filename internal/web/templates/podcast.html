@@ -1,0 +1,25 @@
+{{define "main"}}{{$root := .Root}}{{with .Data.Podcast}}
+<div class="showhead">{{if .ImageURL}}<img src="{{.ImageURL}}" alt="" width="88" height="88">{{end}}
+<div><h1>{{.Title}}</h1>
+<p class="meta">{{if .SiteURL}}<a href="{{.SiteURL}}" rel="noopener noreferrer">サイト</a>・{{end}}<a href="{{.FeedURL}}" rel="noopener noreferrer">フィード</a>・費用の合計 {{yen $.Data.Yen}}</p></div></div>
+{{if not .Active}}<p class="notice">この番組は登録を解除しています。</p>{{end}}
+{{if .LastError}}<p class="error">{{.LastError}}</p>{{end}}
+{{if .Description}}<details><summary>番組の説明</summary>{{range $.Data.Description}}{{if .}}<p>{{.}}</p>{{end}}{{end}}</details>{{end}}
+<h2>エピソード</h2>
+{{if $.Data.Episodes}}<ul class="list">
+{{range $.Data.Episodes}}<li><a href="{{$root}}episodes/{{.ID}}">{{.Title}}</a>
+<div class="meta">{{date .PublishedAt}}{{with length .DurationSec}}・{{.}}{{end}}・<span class="st {{.Status}}">{{status .}}</span>{{if .Yen}}・{{yen .Yen}}{{end}}</div>
+</li>{{end}}
+</ul>{{else}}<p>まだエピソードを読み込んでいません。</p>{{end}}
+<h2>設定</h2>
+<form method="post" action="{{$root}}podcasts/{{.ID}}/language">
+<label>話されている言語 <input type="text" name="language" value="{{.LanguageOverride}}" placeholder="{{.Language}}" size="4" maxlength="2" autocapitalize="none"></label>
+<button class="quiet">保存</button>
+<p class="meta">空欄なら自動で判定します{{if .Language}}（今の判定: {{.Language}}）{{end}}。要約はどの言語でも日本語です。</p>
+</form>
+{{if .Active}}<details><summary>登録を解除する</summary>
+<form method="post" action="{{$root}}podcasts/{{.ID}}/unsubscribe">
+<p>新しい回の確認を止めます。作った要約と文字起こしは残ります。</p>
+<button class="danger">登録を解除</button></form></details>
+{{else}}<form method="post" action="{{$root}}podcasts"><input type="hidden" name="url" value="{{.FeedURL}}"><button>もう一度登録する</button></form>{{end}}
+{{end}}{{end}}

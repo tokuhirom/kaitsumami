@@ -1,0 +1,20 @@
+{{define "main"}}{{$root := .Root}}
+<h1>番組を追加</h1>
+<form class="search" method="get" action="{{$root}}podcasts/add" role="search">
+<input type="search" name="q" value="{{.Data.Query}}" placeholder="番組名、またはフィードの URL" aria-label="番組名、またはフィードの URL" autocapitalize="none" required>
+<button>探す</button>
+</form>
+{{if .Data.Error}}<p class="error" role="alert">{{.Data.Error}}</p>{{end}}
+{{if .Data.Shows}}
+<ul class="list shows">
+{{range .Data.Shows}}<li>
+{{if .ImageURL}}<img src="{{.ImageURL}}" alt="" width="56" height="56" loading="lazy">{{else}}<span class="noimg"></span>{{end}}
+<div>{{if .FeedURL}}<a href="{{$root}}podcasts/preview?url={{.FeedURL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}
+<div class="meta">{{.Author}}{{with .Genre}}・{{.}}{{end}}{{if .Episodes}}・{{.Episodes}}本{{end}}{{with date .UpdatedAt}}・最新 {{.}}{{end}}</div>
+{{if not .FeedURL}}<div class="meta">公開フィードがないので登録できません</div>{{end}}</div>
+</li>{{end}}
+</ul>
+<p class="meta">Apple Podcasts の番組情報から探しています。</p>
+{{else if .Data.Searched}}<p>見つかりませんでした。番組のサイトかフィードの URL を貼っても登録できます。</p>
+{{else if not .Data.Error}}<p class="meta">Apple Podcasts の番組情報から探します。番組のサイト、フィード、Apple Podcasts の URL を貼ることもできます。</p>{{end}}
+{{end}}

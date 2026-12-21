@@ -1,0 +1,20 @@
+{{define "main"}}{{$root := .Root}}
+<h1>費用の推定</h1>
+<p>API に送った音声の長さとトークン数に、単価を掛けた推定額です。無料枠は差し引いていないので、実際の請求はこれより安いことがあります。</p>
+{{if not .Data.PricesKnown}}<p class="notice">単価がわからないモデルを使っているので、その分は0円で数えています。KT_PRICE_* で単価を設定できます。</p>{{end}}
+{{if gt .Data.Budget 0}}<p class="meta">月の推定額が{{.Data.Budget}}円に達すると、翌月まで処理を止めます。</p>{{end}}
+{{if .Data.Months}}
+<h2>月ごと</h2>
+<div class="scroll"><table>
+<thead><tr><th>月</th><th>合計</th><th>文字起こし</th><th>要約</th></tr></thead>
+<tbody>{{range .Data.Months}}<tr><td>{{.Month}}</td><td><strong>{{yen .Yen}}</strong></td>
+<td>{{yen .TranscribeYen}}<div class="meta">{{minutes .AudioSec}}・{{.TranscribeCalls}}回</div></td>
+<td>{{yen .ChatYen}}<div class="meta">{{.ChatCalls}}回</div></td></tr>{{end}}</tbody>
+</table></div>
+<h2>番組ごと</h2>
+<div class="scroll"><table>
+<thead><tr><th>番組</th><th>今月</th><th>これまで</th><th>本数</th></tr></thead>
+<tbody>{{range .Data.Shows}}<tr><td><a href="{{$root}}podcasts/{{.PodcastID}}">{{.Title}}</a></td><td>{{yen .ThisMonthYen}}</td><td>{{yen .Yen}}</td><td>{{.Episodes}}</td></tr>{{end}}</tbody>
+</table></div>
+{{else}}<p>まだ何も処理していません。</p>{{end}}
+{{end}}

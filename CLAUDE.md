@@ -30,3 +30,11 @@ kaitsumami の開発に関する指示。使い方と設定は README.md を参�
 
 - `make test` と `make lint`。音声のテストには ffmpeg が要る（無いと skip される）。
 - 外部サービスはすべて `internal/fakes` の偽物で試す。本物の API を叩くテストは書かない。
+
+## リリース
+
+- tagpr のリリース PR(`tagpr-from-*`)をマージすると、`tagpr.yml` が `release.yml` を呼び、GoReleaser が GitHub Releases と
+  ghcr.io に出す。タグを手で打たないこと。
+- `GITHUB_TOKEN` で作られた PR やタグは別のワークフローを起動しない。そのため、リリース PR の ci は `workflow_dispatch` で、
+  release は `workflow_call` で起動している。
+- イメージの中身を変えたら、CI の `release-check` がリリースと同じ手順で作って起動まで確かめる。

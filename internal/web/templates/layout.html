@@ -13,9 +13,10 @@
 <header lang="ja" translate="no">
 <nav>
 <a class="brand" href="{{.Root}}"{{if eq .Nav "home"}} aria-current="page"{{end}}>kaitsumami</a>
-<a href="{{.Root}}podcasts"{{if eq .Nav "podcasts"}} aria-current="page"{{end}}>番組</a>
-<a href="{{.Root}}podcasts/add"{{if eq .Nav "add"}} aria-current="page"{{end}}>追加</a>
-<a href="{{.Root}}costs"{{if eq .Nav "costs"}} aria-current="page"{{end}}>費用</a>
+<a href="{{.Root}}admin/podcasts"{{if eq .Nav "podcasts"}} aria-current="page"{{end}}>番組</a>
+<a href="{{.Root}}admin/podcasts/add"{{if eq .Nav "add"}} aria-current="page"{{end}}>追加</a>
+<a href="{{.Root}}admin/"{{if eq .Nav "admin"}} aria-current="page"{{end}}>状況</a>
+<a href="{{.Root}}admin/costs"{{if eq .Nav "costs"}} aria-current="page"{{end}}>費用</a>
 </nav>
 </header>
 <main>

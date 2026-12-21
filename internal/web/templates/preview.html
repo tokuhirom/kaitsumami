@@ -1,8 +1,8 @@
 {{define "main"}}{{$root := .Root}}{{with .Data.Podcast}}
 <div class="showhead">{{if .ImageURL}}<img src="{{.ImageURL}}" alt="" width="88" height="88">{{end}}
 <div><h1>{{.Title}}</h1>{{if .SiteURL}}<p class="meta"><a href="{{.SiteURL}}" rel="noopener noreferrer">{{.SiteURL}}</a></p>{{end}}</div></div>
-{{if $.Data.Subscribed}}<p class="notice">この番組は登録済みです。<a href="{{$root}}podcasts/{{$.Data.Subscribed}}">番組のページへ</a></p>
-{{else}}<form method="post" action="{{$root}}podcasts"><input type="hidden" name="url" value="{{$.Data.FeedURL}}">
+{{if $.Data.Subscribed}}<p class="notice">この番組は登録済みです。<a href="{{$root}}admin/podcasts/{{$.Data.Subscribed}}">番組のページへ</a></p>
+{{else}}<form method="post" action="{{$root}}admin/podcasts"><input type="hidden" name="url" value="{{$.Data.FeedURL}}">
 <button>この番組を登録する</button>
 <p class="meta">{{if $.Data.Latest}}登録すると、最新の{{$.Data.Latest}}本をすぐ要約します{{if $.Data.YenKnown}}（文字起こし {{yen $.Data.Yen}}）{{end}}。{{else}}過去の回は自動では要約しません。{{end}}</p></form>{{end}}
 {{range $.Data.Description}}{{if .}}<p>{{.}}</p>{{end}}{{end}}

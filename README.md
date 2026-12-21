@@ -19,6 +19,7 @@ Go のバイナリ1つと SQLite、それに ffmpeg で動きます。
 ```sh
 go build -o kaitsumami ./cmd/kaitsumami
 export KT_AI_API_KEY=...            # さくらの AI Engine のトークン
+export KT_ADMIN_PASSWORD=...         # 管理画面のパスワード。自分で決めた長いもの
 export KT_BASE_URL=https://kaitsumami.example.com
 ./kaitsumami serve
 ```
@@ -29,15 +30,15 @@ export KT_BASE_URL=https://kaitsumami.example.com
 ./kaitsumami url
 ```
 
-出てきた URL をブラウザで開き、「追加」から番組を登録してください。
-RSS リーダーに入れる URL は、トップページの一番下にあります。
+出てきた URL をブラウザで開き、「追加」から番組を登録してください。ここでユーザー名(既定は `admin`)とパスワードを聞かれます。
+RSS リーダーに入れる URL は、トップページの下にあります。
 
 ### Docker
 
 ```sh
 docker build -t kaitsumami .
 docker run -d --name kaitsumami -p 127.0.0.1:8090:8090 -v kaitsumami:/data \
-  -e KT_AI_API_KEY -e KT_BASE_URL=https://kaitsumami.example.com kaitsumami
+  -e KT_AI_API_KEY -e KT_ADMIN_PASSWORD -e KT_BASE_URL=https://kaitsumami.example.com kaitsumami
 docker exec kaitsumami kaitsumami url
 ```
 
@@ -52,20 +53,32 @@ go run ./tools/fakeserver    # 127.0.0.1:8099
 
 ```sh
 KT_AI_BASE_URL=http://127.0.0.1:8099/v1 KT_DIRECTORY_BASE_URL=http://127.0.0.1:8099 \
-KT_ALLOW_PRIVATE_NETWORKS=true KT_DB_PATH=demo.db go run ./cmd/kaitsumami serve
+KT_ALLOW_PRIVATE_NETWORKS=true KT_DB_PATH=demo.db KT_ADMIN_PASSWORD="$(openssl rand -hex 8 | tee /dev/stderr)" \
+go run ./cmd/kaitsumami serve
 ```
+
+最初に表示される16文字が、管理画面(ユーザー名は `admin`)のパスワードです。
 
 URL は `KT_DB_PATH=demo.db go run ./cmd/kaitsumami url` で表示し、`http://127.0.0.1:8090` の後ろに付けて開きます。
 
 ## アクセス制限
 
-すべてのページと RSS は、推測できないランダムな文字列を含む URL の下にあります。ログインはありません。
-**URL を知っている人は、読むだけでなく番組の追加もできます**(費用がかかります)。
+二段構えです。
 
-- 文字列は DB に入っていて、バックアップから戻しても変わりません。バックアップの置き場所も非公開にしてください。
-- 漏れたら `kaitsumami rotate-url` で作り直します。サーバーの再起動は要りません。RSS リーダーの登録は入れ直しです。
-- 全レスポンスに `Referrer-Policy: no-referrer` と `X-Robots-Tag: noindex, nofollow` を付けています。
-- リバースプロキシのアクセスログには URL がそのまま残ります。HTTPS で公開してください。
+- **読むだけのページ**(トップ、RSS、要約、全文)は、推測できないランダムな文字列を含む URL だけで守ります。
+  RSS リーダーで読めるように、パスワードは聞きません。URL を知っている人は誰でも読めます。
+- **管理画面**(番組の一覧・登録・解除・設定、OPML、処理の開始、状況、費用)は、その URL に加えて Basic 認証が要ります。
+  `KT_ADMIN_PASSWORD` を設定していないと、管理画面は開きません。
+
+注意すること:
+
+- Basic 認証のパスワードは暗号化されずに流れるので、必ず HTTPS で公開してください。
+- 管理画面への書き込みは、同じサイトの画面から送られたものだけを受け付けます(CSRF 対策)。`Host` を書き換えるリバースプロキシを
+  使うときは、`KT_BASE_URL` を設定してください。
+- URL の文字列は DB に入っていて、バックアップから戻しても変わりません。バックアップの置き場所も非公開にしてください。
+- URL が漏れたら `kaitsumami rotate-url` で作り直します。サーバーの再起動は要りません。RSS リーダーの登録は入れ直しです。
+- 全レスポンスに `Referrer-Policy: same-origin` と `X-Robots-Tag: noindex, nofollow` を付けていて、ほかのサイトに URL は伝わりません。
+  リバースプロキシのアクセスログには残ります。
 
 ## 費用
 
@@ -101,6 +114,8 @@ URL は `KT_DB_PATH=demo.db go run ./cmd/kaitsumami url` で表示し、`http://
 | 変数 | 既定 | 説明 |
 |---|---|---|
 | `KT_AI_API_KEY` | (なし) | AI API のキー。ないと、番組の登録だけができる状態で起動します。 |
+| `KT_ADMIN_PASSWORD` | (なし) | 管理画面のパスワード。ないと管理画面は閉じたままです。 |
+| `KT_ADMIN_USER` | `admin` | 管理画面のユーザー名。`:` は使えません。 |
 | `KT_BASE_URL` | (なし) | 公開する URL の先頭。例: `https://kaitsumami.example.com`。ないときはリクエストから組み立てます。 |
 | `KT_LISTEN` | `127.0.0.1:8090` | 待ち受けるアドレス。`serve --listen` が優先です。 |
 | `KT_DB_PATH` | `kaitsumami.db` | SQLite のファイル。 |

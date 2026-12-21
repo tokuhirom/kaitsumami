@@ -36,6 +36,7 @@ func TestLoad_Rejects(t *testing.T) {
 	for _, kv := range [][2]string{
 		{"KT_CHUNK_MINUTES", "30"}, {"KT_LATEST_EPISODES", "x"}, {"KT_BASE_URL", "example.com"},
 		{"KT_BACKUP_REMOTE_ENDPOINT", "https://s3.example.com"}, {"KT_PRICE_AUDIO_PER_MINUTE", "-1"}, {"KT_SCAN_INTERVAL", "1s"},
+		{"KT_ADMIN_USER", "a:b"},
 	} {
 		t.Run(kv[0], func(t *testing.T) {
 			t.Setenv(kv[0], kv[1])

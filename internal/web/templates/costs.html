@@ -14,7 +14,7 @@
 <h2>番組ごと</h2>
 <div class="scroll"><table>
 <thead><tr><th>番組</th><th>今月</th><th>これまで</th><th>本数</th></tr></thead>
-<tbody>{{range .Data.Shows}}<tr><td><a href="{{$root}}podcasts/{{.PodcastID}}">{{.Title}}</a></td><td>{{yen .ThisMonthYen}}</td><td>{{yen .Yen}}</td><td>{{.Episodes}}</td></tr>{{end}}</tbody>
+<tbody>{{range .Data.Shows}}<tr><td><a href="{{$root}}admin/podcasts/{{.PodcastID}}">{{.Title}}</a></td><td>{{yen .ThisMonthYen}}</td><td>{{yen .Yen}}</td><td>{{.Episodes}}</td></tr>{{end}}</tbody>
 </table></div>
 {{else}}<p>まだ何も処理していません。</p>{{end}}
 {{end}}

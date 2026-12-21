@@ -219,6 +219,9 @@ func cmdServe(args []string) error {
 		return err
 	}
 	maint := newMaintenance(st, cfg, remote)
+	if cfg.AdminPassword == "" {
+		slog.Warn("kaitsumami: KT_ADMIN_PASSWORD is not set, so the admin pages are closed")
+	}
 
 	problem := setupProblem(cfg)
 	if problem != "" {
@@ -227,7 +230,7 @@ func cmdServe(args []string) error {
 	handler, err := web.New(st, w, directory.NewITunes(cfg.Directory.BaseURL, cfg.Directory.Country), maint.SubscriptionsChanged, web.Options{
 		BaseURL: cfg.BaseURL, LatestEpisodes: cfg.LatestEpisodes, MonthlyBudgetYen: cfg.MonthlyBudgetYen,
 		YenPerMinute: cfg.Prices.YenPerMinute, PricesKnown: cfg.Prices.AudioKnown && cfg.Prices.ChatKnown,
-		Problem: problem, Version: version,
+		Problem: problem, Version: version, AdminUser: cfg.AdminUser, AdminPassword: cfg.AdminPassword,
 	})
 	if err != nil {
 		return err

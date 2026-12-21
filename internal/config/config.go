@@ -21,6 +21,10 @@ type Config struct {
 	DBPath    string
 	WorkDir   string // where audio is downloaded and split; emptied after each episode
 	UserAgent string
+	// AdminUser and AdminPassword guard the pages that change anything (HTTP
+	// Basic auth). Without a password those pages stay closed.
+	AdminUser     string
+	AdminPassword string
 	// AllowPrivateNetworks disables the SSRF guard on feed/audio fetches.
 	// Only meant for local testing.
 	AllowPrivateNetworks bool
@@ -107,6 +111,7 @@ func Load() (Config, error) {
 		DBPath:    getEnv("KT_DB_PATH", "kaitsumami.db"),
 		WorkDir:   getEnv("KT_WORK_DIR", "work"),
 		UserAgent: getEnv("KT_USER_AGENT", "kaitsumami/0.1"),
+		AdminUser: getEnv("KT_ADMIN_USER", "admin"), AdminPassword: getEnv("KT_ADMIN_PASSWORD", ""),
 		Directory: Directory{
 			BaseURL: strings.TrimRight(getEnv("KT_DIRECTORY_BASE_URL", "https://itunes.apple.com"), "/"),
 			Country: getEnv("KT_DIRECTORY_COUNTRY", "JP"),
@@ -182,6 +187,9 @@ func Load() (Config, error) {
 	}
 	if cfg.LatestEpisodes < 0 || cfg.MaxAudioMB < 1 || cfg.SummaryLines < 1 || cfg.SectionChars < 500 {
 		return Config{}, fmt.Errorf("config: KT_LATEST_EPISODES >= 0, KT_MAX_AUDIO_MB >= 1, KT_SUMMARY_LINES >= 1 and KT_SECTION_CHARS >= 500 are required")
+	}
+	if strings.Contains(cfg.AdminUser, ":") {
+		return Config{}, fmt.Errorf("config: KT_ADMIN_USER must not contain a colon (HTTP Basic auth can't carry it)")
 	}
 	if cfg.ScanInterval < time.Minute {
 		return Config{}, fmt.Errorf("config: KT_SCAN_INTERVAL must be at least 1m")

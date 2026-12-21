@@ -20,7 +20,9 @@ kaitsumami の開発に関する指示。使い方と設定は README.md を参�
 - **課金されうる API 呼び出しは必ず `ai.AttemptFunc` に報告する。** 費用の推定と月の上限はこれだけが頼り。
 - **フィード由来の URL は `internal/safehttp` で取る。** 音声は `internal/audio` の `inputArgs` を付けずに
   ffmpeg に渡さない（プレイリストを装ったファイルに手元のファイルを読まれる）。
-- **秘密の URL をログ、GUID、エラーメッセージに書かない。**
+- **状態を変える処理は `/admin/` の下にだけ置く。** Basic 認証と CSRF 対策は `/admin/` 全体にかかる。
+  足したら `internal/web/web_test.go` の `adminRoutes` にも加えること。
+- **秘密の URL と管理用パスワードをログ、GUID、エラーメッセージに書かない。**
 - フィードと LLM の出力は信用しない。画面では必ずエスケープする。
 - コード・テスト・コミットメッセージに、特定の番組名や個別のフィード URL を書かない。`example.com` を使う。
 

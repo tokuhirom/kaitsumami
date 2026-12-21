@@ -1,18 +1,18 @@
-{{define "main"}}{{$root := .Root}}
+{{define "main"}}
 <h1>番組</h1>
-<p><a class="button" href="{{$root}}admin/podcasts/add">番組を追加</a></p>
+<p><a class="button" href="/podcasts/add">番組を追加</a></p>
 {{if .Data.Podcasts}}
 <ul class="list shows">
 {{range .Data.Podcasts}}<li>
 {{if .ImageURL}}<img src="{{.ImageURL}}" alt="" width="56" height="56" loading="lazy">{{else}}<span class="noimg"></span>{{end}}
-<div><a href="{{$root}}admin/podcasts/{{.ID}}">{{.Title}}</a>
+<div><a href="/podcasts/{{.ID}}">{{.Title}}</a>
 {{if .LastError}}<div class="error">{{.LastError}}</div>{{else}}<div class="meta">{{with date .LastFetchedAt}}最終確認 {{.}}{{else}}これから確認します{{end}}</div>{{end}}</div>
 </li>{{end}}
 </ul>
 {{else}}<p>登録している番組はありません。</p>{{end}}
 <h2>番組リストの書き出しと取り込み</h2>
-<p><a href="{{$root}}admin/podcasts.opml">OPML を書き出す</a></p>
-<form method="post" action="{{$root}}admin/podcasts.opml" enctype="multipart/form-data">
+<p><a href="/podcasts.opml">OPML を書き出す</a></p>
+<form method="post" action="/podcasts.opml" enctype="multipart/form-data">
 <label>OPML ファイル <input type="file" name="file" accept=".opml,.xml" required></label>
 <button>取り込む</button>
 </form>

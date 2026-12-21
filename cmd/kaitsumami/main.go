@@ -37,8 +37,8 @@ const usageText = `usage: kaitsumami <command> [args]
 
 commands:
   serve                     run the web server and the background worker
-  url                       print the site's secret path (and URL, with KT_BASE_URL)
-  rotate-url                replace the secret path; every earlier URL stops working
+  url                       print the feed's secret URL (only the path without KT_BASE_URL)
+  rotate-url                replace the feed's secret URL; the earlier one stops working
   import-opml <file.opml>   subscribe to every feed in an OPML file
   backup [dest.db]          back up now: to dest.db, or like the daily backup
   version                   print the version`
@@ -102,7 +102,7 @@ func cmdURL(rotate bool) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(cfg.BaseURL + "/" + secret + "/")
+	fmt.Println(cfg.BaseURL + web.FeedPath(secret))
 	return nil
 }
 
@@ -220,7 +220,7 @@ func cmdServe(args []string) error {
 	}
 	maint := newMaintenance(st, cfg, remote)
 	if cfg.AdminPassword == "" {
-		slog.Warn("kaitsumami: KT_ADMIN_PASSWORD is not set, so the admin pages are closed")
+		slog.Warn("kaitsumami: KT_ADMIN_PASSWORD is not set, so every page but the feed is closed")
 	}
 
 	problem := setupProblem(cfg)
@@ -252,7 +252,7 @@ func cmdServe(args []string) error {
 	}
 	slog.Info("kaitsumami: starting", "addr", cfg.Listen, "db", cfg.DBPath, "version", version,
 		"backup", cfg.BackupDir != "", "remote_backup", remote != nil)
-	slog.Info("kaitsumami: run `kaitsumami url` to see the address of the site")
+	slog.Info("kaitsumami: run `kaitsumami url` to see the address of the feed")
 
 	// The first job to fail stops the others.
 	runCtx, stop := context.WithCancel(ctx)

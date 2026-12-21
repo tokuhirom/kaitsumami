@@ -1,6 +1,6 @@
-{{define "main"}}{{$root := .Root}}
+{{define "main"}}
 <h1>番組を追加</h1>
-<form class="search" method="get" action="{{$root}}admin/podcasts/add" role="search">
+<form class="search" method="get" action="/podcasts/add" role="search">
 <input type="search" name="q" value="{{.Data.Query}}" placeholder="番組名、またはフィードの URL" aria-label="番組名、またはフィードの URL" autocapitalize="none" required>
 <button>探す</button>
 </form>
@@ -9,7 +9,7 @@
 <ul class="list shows">
 {{range .Data.Shows}}<li>
 {{if .ImageURL}}<img src="{{.ImageURL}}" alt="" width="56" height="56" loading="lazy">{{else}}<span class="noimg"></span>{{end}}
-<div>{{if .FeedURL}}<a href="{{$root}}admin/podcasts/preview?url={{.FeedURL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}
+<div>{{if .FeedURL}}<a href="/podcasts/preview?url={{.FeedURL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}
 <div class="meta">{{.Author}}{{with .Genre}}・{{.}}{{end}}{{if .Episodes}}・{{.Episodes}}本{{end}}{{with date .UpdatedAt}}・最新 {{.}}{{end}}</div>
 {{if not .FeedURL}}<div class="meta">公開フィードがないので登録できません</div>{{end}}</div>
 </li>{{end}}

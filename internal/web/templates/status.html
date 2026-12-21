@@ -1,10 +1,10 @@
-{{define "main"}}{{$root := .Root}}
+{{define "main"}}
 <h1>処理の状況</h1>
 <p class="meta">今月の費用: {{yen .Data.MonthYen}}{{if gt .Data.Budget 0}}（上限 {{.Data.Budget}}円）{{end}}</p>
 {{if .Data.Pending}}
 <ul class="list">
 {{range .Data.Pending}}<li>
-<a href="{{$root}}episodes/{{.ID}}">{{.Title}}</a>
+<a href="/episodes/{{.ID}}">{{.Title}}</a>
 <div class="meta">{{.PodcastTitle}}・<span class="st {{.Status}}">{{status .}}</span></div>
 {{if .Message}}<div class="error">{{.Message}}</div>{{end}}
 </li>{{end}}

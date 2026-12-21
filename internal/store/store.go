@@ -66,8 +66,8 @@ func dsn(path string) string {
 
 const secretKey = "url_secret"
 
-// Secret returns the random path segment that guards every page and the
-// feed, creating it on first use. It lives in the DB so that a restored
+// Secret returns the random path segment that guards the feed, creating it
+// on first use. It lives in the DB so that a restored
 // backup keeps the URL already registered in the feed reader.
 func (s *Store) Secret(ctx context.Context) (string, error) {
 	var v string
@@ -93,7 +93,7 @@ func (s *Store) Secret(ctx context.Context) (string, error) {
 	return v, nil
 }
 
-// RotateSecret replaces the URL secret, invalidating every earlier link.
+// RotateSecret replaces the URL secret, so the feed moves to a new URL.
 func (s *Store) RotateSecret(ctx context.Context) (string, error) {
 	fresh, err := newSecret()
 	if err != nil {

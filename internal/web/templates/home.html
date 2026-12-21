@@ -1,17 +1,17 @@
-{{define "main"}}{{$root := .Root}}
+{{define "main"}}
 <h1>要約</h1>
 {{if .Data.Done}}
 <ul class="list">
 {{range .Data.Done}}<li>
-<a href="{{$root}}episodes/{{.ID}}">{{.Title}}</a>
+<a href="/episodes/{{.ID}}">{{.Title}}</a>
 <div class="meta">{{.PodcastTitle}}・{{date .PublishedAt}}{{with length .DurationSec}}・{{.}}{{end}}・{{yen .Yen}}</div>
 <div>{{lead .Summary}}</div>
 </li>{{end}}
 </ul>
 {{else}}
-<p>要約はまだありません。<a href="{{$root}}admin/podcasts/add">番組を追加</a>すると、新しい回から順に要約します。</p>
+<p>要約はまだありません。<a href="/podcasts/add">番組を追加</a>すると、新しい回から順に要約します。</p>
 {{end}}
 <h2>RSS リーダーに登録する URL</h2>
 <p><input class="wide" type="text" readonly value="{{.Data.FeedURL}}" aria-label="フィードの URL"></p>
-<p class="meta">この URL を知っている人は、誰でも要約と全文を読めます。人には教えないでください。</p>
+<p class="meta">この URL だけはパスワードなしで読めます。知っている人は誰でも要約を読めるので、人には教えないでください。</p>
 {{end}}

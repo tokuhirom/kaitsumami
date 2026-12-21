@@ -1,4 +1,4 @@
-{{define "main"}}{{$root := .Root}}
+{{define "main"}}
 <h1>費用の推定</h1>
 <p>API に送った音声の長さとトークン数に、単価を掛けた推定額です。無料枠は差し引いていないので、実際の請求はこれより安いことがあります。</p>
 {{if not .Data.PricesKnown}}<p class="notice">単価がわからないモデルを使っているので、その分は0円で数えています。KT_PRICE_* で単価を設定できます。</p>{{end}}
@@ -14,7 +14,7 @@
 <h2>番組ごと</h2>
 <div class="scroll"><table>
 <thead><tr><th>番組</th><th>今月</th><th>これまで</th><th>本数</th></tr></thead>
-<tbody>{{range .Data.Shows}}<tr><td><a href="{{$root}}admin/podcasts/{{.PodcastID}}">{{.Title}}</a></td><td>{{yen .ThisMonthYen}}</td><td>{{yen .Yen}}</td><td>{{.Episodes}}</td></tr>{{end}}</tbody>
+<tbody>{{range .Data.Shows}}<tr><td><a href="/podcasts/{{.PodcastID}}">{{.Title}}</a></td><td>{{yen .ThisMonthYen}}</td><td>{{yen .Yen}}</td><td>{{.Episodes}}</td></tr>{{end}}</tbody>
 </table></div>
 {{else}}<p>まだ何も処理していません。</p>{{end}}
 {{end}}

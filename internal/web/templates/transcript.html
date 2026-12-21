@@ -1,6 +1,6 @@
 {{define "main"}}{{with .Data.Episode}}
 <article>
-<p class="meta" lang="ja" translate="no"><a href="{{$.Root}}episodes/{{.ID}}">日本語の要約に戻る</a></p>
+<p class="meta" lang="ja" translate="no"><a href="/episodes/{{.ID}}">日本語の要約に戻る</a></p>
 <h1>{{.Title}}</h1>
 {{range $.Data.Parts}}<h2 class="time">{{.Start}}</h2>{{range .Paragraphs}}<p>{{.}}</p>{{end}}{{end}}
 </article>

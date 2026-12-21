@@ -1,13 +1,13 @@
-{{define "main"}}{{$root := .Root}}{{with .Data.Episode}}
+{{define "main"}}{{with .Data.Episode}}
 <article>
-<p class="meta"><a href="{{$root}}admin/podcasts/{{.PodcastID}}">{{.PodcastTitle}}</a></p>
+<p class="meta"><a href="/podcasts/{{.PodcastID}}">{{.PodcastTitle}}</a></p>
 <h1{{if .Language}} lang="{{.Language}}"{{end}}>{{.Title}}</h1>
 <p class="meta">{{$.Data.Facts}}{{if .Yen}}・費用 {{yen .Yen}}{{end}}</p>
-<p>{{if .Link}}<a href="{{.Link}}" rel="noopener noreferrer">元の番組ページ</a>・{{end}}<a href="{{.AudioURL}}" rel="noopener noreferrer">音声</a>{{if $.Data.Parts}}・<a href="{{if $.Data.Inline}}#transcript{{else}}{{$root}}episodes/{{.ID}}/transcript{{end}}">全文の文字起こし{{if not $.Data.Inline}}（原語）{{end}}</a>{{end}}</p>
+<p>{{if .Link}}<a href="{{.Link}}" rel="noopener noreferrer">元の番組ページ</a>・{{end}}<a href="{{.AudioURL}}" rel="noopener noreferrer">音声</a>{{if $.Data.Parts}}・<a href="{{if $.Data.Inline}}#transcript{{else}}/episodes/{{.ID}}/transcript{{end}}">全文の文字起こし{{if not $.Data.Inline}}（原語）{{end}}</a>{{end}}</p>
 {{if ne .Status "done"}}<p class="notice"><strong>{{status .}}</strong>{{if .Message}}: {{.Message}}{{end}}</p>{{end}}
 {{if .Summary}}<section class="summary">{{$.Data.Summary}}</section>{{end}}
 {{if and (ne .Status "running") (or (ne .Status "queued") .Message)}}
-<form method="post" action="{{$root}}admin/episodes/{{.ID}}/process">
+<form method="post" action="/episodes/{{.ID}}/process">
 <button{{if eq .Status "done"}} class="quiet"{{end}}>{{if eq .Status "done"}}要約だけ作り直す{{else if eq .Status "skipped"}}この回を要約する{{else}}今すぐやり直す{{end}}</button>
 </form>
 {{end}}

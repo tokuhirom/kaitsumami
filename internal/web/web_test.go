@@ -59,7 +59,7 @@ type env struct {
 	st      *store.Store
 	sub     *fakeSub
 	srv     *Server
-	root    string
+	feed    string // path of the feed
 	changed int
 }
 
@@ -79,7 +79,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.root = "/" + secret + "/"
+	e.feed = FeedPath(secret)
 	return e
 }
 
@@ -96,11 +96,11 @@ func (e *env) do(method, path, contentType string, body io.Reader) *httptest.Res
 }
 
 func (e *env) get(path string) *httptest.ResponseRecorder {
-	return e.do(http.MethodGet, e.root+path, "", nil)
+	return e.do(http.MethodGet, path, "", nil)
 }
 
 func (e *env) post(path string, v url.Values) *httptest.ResponseRecorder {
-	return e.do(http.MethodPost, e.root+path, "application/x-www-form-urlencoded", strings.NewReader(v.Encode()))
+	return e.do(http.MethodPost, path, "application/x-www-form-urlencoded", strings.NewReader(v.Encode()))
 }
 
 // addEpisode stores a finished episode with hostile strings everywhere.
@@ -136,35 +136,47 @@ func (e *env) addEpisode(lang string) store.Episode {
 	return ep
 }
 
+// Only the feed is reachable by its URL alone, and only by the right one.
 func TestSecret(t *testing.T) {
 	e := newEnv(t)
 	e.addEpisode("ja")
-	for _, p := range []string{"/", "/feed.xml", "/wrong/feed.xml", "/robots.txt", strings.TrimSuffix(e.root, "/")[:20] + "/", "//"} {
-		w := e.do(http.MethodGet, p, "", nil)
-		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "Show") {
+	w := e.raw(http.MethodGet, e.feed, nil)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "<rss") {
+		t.Fatalf("feed = %d", w.Code)
+	}
+	if w.Header().Get("X-Robots-Tag") != "noindex, nofollow" || w.Header().Get("Referrer-Policy") != "same-origin" {
+		t.Errorf("headers = %v", w.Header())
+	}
+	secret := strings.Split(e.feed, "/")[1]
+	for _, p := range []string{
+		"/feed.xml", "//feed.xml", "/wrong/feed.xml", "/" + secret[:20] + "/feed.xml", e.feed + "/", "/x" + e.feed,
+		"/" + secret, "/" + secret + "/", "/" + secret + "/episodes/1", "/" + secret + "/admin/", "/robots.txt",
+	} {
+		w := e.raw(http.MethodGet, p, nil)
+		if w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), "Show") || strings.Contains(w.Body.String(), secret) {
 			t.Errorf("GET %q = %d", p, w.Code)
 		}
-		if w.Header().Get("X-Robots-Tag") != "noindex, nofollow" || w.Header().Get("Referrer-Policy") != "same-origin" {
-			t.Errorf("GET %q: headers = %v", p, w.Header())
-		}
 	}
-	if w := e.do(http.MethodPost, "/podcasts", "application/x-www-form-urlencoded", strings.NewReader("url=x")); w.Code != http.StatusNotFound {
-		t.Errorf("POST without the secret = %d", w.Code)
-	}
-	if w := e.get(""); w.Code != http.StatusOK || w.Header().Get("X-Robots-Tag") == "" {
-		t.Errorf("home = %d", w.Code)
+	if w := e.raw(http.MethodPost, e.feed, nil); w.Code != http.StatusUnauthorized {
+		t.Errorf("POST to the feed = %d", w.Code)
 	}
 	if _, err := e.st.RotateSecret(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if w := e.get("feed.xml"); w.Code != http.StatusNotFound {
+	if w := e.raw(http.MethodGet, e.feed, nil); w.Code != http.StatusUnauthorized {
 		t.Errorf("old URL after a rotation = %d", w.Code)
+	}
+}
+
+func TestHealthz(t *testing.T) {
+	if w := newEnv(t).raw(http.MethodGet, "/healthz", nil); w.Code != http.StatusOK {
+		t.Errorf("healthz = %d", w.Code)
 	}
 }
 
 func (e *env) raw(method, path string, tweak func(*http.Request)) *httptest.ResponseRecorder {
 	e.t.Helper()
-	r := httptest.NewRequest(method, e.root+path, strings.NewReader("url=https%3A%2F%2Fexample.com%2Fevil"))
+	r := httptest.NewRequest(method, path, strings.NewReader("url=https%3A%2F%2Fexample.com%2Fevil"))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if tweak != nil {
 		tweak(r)
@@ -174,11 +186,12 @@ func (e *env) raw(method, path string, tweak func(*http.Request)) *httptest.Resp
 	return w
 }
 
-var adminRoutes = [][2]string{
-	{"GET", "admin/"}, {"GET", "admin/podcasts"}, {"POST", "admin/podcasts"}, {"GET", "admin/podcasts/add?q=x"},
-	{"GET", "admin/podcasts/preview?url=https://example.com/f"}, {"GET", "admin/podcasts.opml"}, {"POST", "admin/podcasts.opml"},
-	{"GET", "admin/podcasts/1"}, {"POST", "admin/podcasts/1/unsubscribe"}, {"POST", "admin/podcasts/1/language"},
-	{"POST", "admin/episodes/1/process"}, {"GET", "admin/costs"}, {"GET", "admin/anything-added-later"},
+// guarded is every route that needs the password.
+var guarded = [][2]string{
+	{"GET", "/"}, {"GET", "/style.css"}, {"GET", "/episodes/1"}, {"GET", "/episodes/1/transcript"}, {"POST", "/episodes/1/process"},
+	{"GET", "/podcasts"}, {"POST", "/podcasts"}, {"GET", "/podcasts/add?q=x"}, {"GET", "/podcasts/preview?url=https://example.com/f"},
+	{"GET", "/podcasts.opml"}, {"POST", "/podcasts.opml"}, {"GET", "/podcasts/1"}, {"POST", "/podcasts/1/unsubscribe"},
+	{"POST", "/podcasts/1/language"}, {"GET", "/status"}, {"GET", "/costs"}, {"GET", "/anything-added-later"},
 }
 
 func (e *env) assertUntouched() {
@@ -192,7 +205,7 @@ func (e *env) assertUntouched() {
 	}
 }
 
-func TestAdmin_NeedsCredentials(t *testing.T) {
+func TestPages_NeedCredentials(t *testing.T) {
 	e := newEnv(t)
 	e.addEpisode("ja")
 	creds := map[string]func(*http.Request){
@@ -203,27 +216,17 @@ func TestAdmin_NeedsCredentials(t *testing.T) {
 		"garbage":        func(r *http.Request) { r.Header.Set("Authorization", "Basic !!!") },
 	}
 	for name, tweak := range creds {
-		for _, rt := range adminRoutes {
+		for _, rt := range guarded {
 			w := e.raw(rt[0], rt[1], tweak)
 			if w.Code != http.StatusUnauthorized || !strings.HasPrefix(w.Header().Get("WWW-Authenticate"), "Basic ") {
 				t.Errorf("%s: %s %s = %d", name, rt[0], rt[1], w.Code)
 			}
 		}
 	}
-	// The URL alone must keep working for feed readers, and must not reach
-	// anything that changes state.
-	for _, p := range []string{"", "feed.xml", "style.css", "episodes/1", "episodes/1/transcript"} {
-		if w := e.raw(http.MethodGet, p, nil); w.Code != http.StatusOK {
-			t.Errorf("GET %q without credentials = %d", p, w.Code)
-		}
-		if w := e.raw(http.MethodPost, p, nil); w.Code != http.StatusMethodNotAllowed {
-			t.Errorf("POST %q without credentials = %d", p, w.Code)
-		}
-	}
 	e.assertUntouched()
 }
 
-func TestAdmin_ClosedWithoutAPassword(t *testing.T) {
+func TestPages_ClosedWithoutAPassword(t *testing.T) {
 	e := newEnv(t)
 	e.addEpisode("ja")
 	closed, err := New(e.st, e.sub, fakeDir{}, func() { e.changed++ }, Options{AdminUser: "admin"})
@@ -234,19 +237,19 @@ func TestAdmin_ClosedWithoutAPassword(t *testing.T) {
 	for name, tweak := range map[string]func(*http.Request){
 		"none": nil, "empty password": func(r *http.Request) { r.SetBasicAuth("admin", "") },
 	} {
-		for _, rt := range adminRoutes {
+		for _, rt := range guarded {
 			if w := e.raw(rt[0], rt[1], tweak); w.Code != http.StatusForbidden {
 				t.Errorf("%s: %s %s = %d, want 403", name, rt[0], rt[1], w.Code)
 			}
 		}
 	}
-	if w := e.raw(http.MethodGet, "feed.xml", nil); w.Code != http.StatusOK {
+	if w := e.raw(http.MethodGet, e.feed, nil); w.Code != http.StatusOK {
 		t.Errorf("feed = %d", w.Code)
 	}
 	e.assertUntouched()
 }
 
-func TestAdmin_RejectsCrossSiteForms(t *testing.T) {
+func TestPages_RejectCrossSiteForms(t *testing.T) {
 	e := newEnv(t)
 	e.addEpisode("ja")
 	for name, headers := range map[string][2]string{
@@ -255,7 +258,7 @@ func TestAdmin_RejectsCrossSiteForms(t *testing.T) {
 		"old browser":            {"Origin", "https://evil.example.com"},
 		"old browser, no origin": {"Origin", "null"},
 	} {
-		for _, rt := range adminRoutes {
+		for _, rt := range guarded {
 			if rt[0] != http.MethodPost {
 				continue
 			}
@@ -272,7 +275,7 @@ func TestAdmin_RejectsCrossSiteForms(t *testing.T) {
 	// Our own forms: a modern browser, and one behind a proxy that rewrites
 	// Host (httptest's is example.com, KT_BASE_URL is kt.example.com).
 	for _, h := range [][2]string{{"Sec-Fetch-Site", "same-origin"}, {"Origin", "https://kt.example.com"}} {
-		w := e.raw(http.MethodPost, "admin/podcasts", func(r *http.Request) {
+		w := e.raw(http.MethodPost, "/podcasts", func(r *http.Request) {
 			r.SetBasicAuth(testUser, testPassword)
 			r.Header.Set(h[0], h[1])
 		})
@@ -285,7 +288,7 @@ func TestAdmin_RejectsCrossSiteForms(t *testing.T) {
 func TestPages_EscapeEverything(t *testing.T) {
 	e := newEnv(t)
 	ep := e.addEpisode("ja")
-	for _, p := range []string{"", "episodes/1", "episodes/1/transcript", "admin/", "admin/podcasts", "admin/podcasts/1", "admin/costs", "admin/podcasts/add?q=%3Cscript%3Ex", "admin/podcasts/preview?url=https://example.com/f"} {
+	for _, p := range []string{"/", "/episodes/1", "/episodes/1/transcript", "/status", "/podcasts", "/podcasts/1", "/costs", "/podcasts/add?q=%3Cscript%3Ex", "/podcasts/preview?url=https://example.com/f"} {
 		w := e.get(p)
 		if w.Code != http.StatusOK {
 			t.Errorf("GET %q = %d: %s", p, w.Code, w.Body)
@@ -294,10 +297,10 @@ func TestPages_EscapeEverything(t *testing.T) {
 			t.Errorf("GET %q: unescaped markup", p)
 		}
 	}
-	if b := e.get("episodes/1").Body.String(); !strings.Contains(b, "transcript&lt;/script&gt;") || !strings.Contains(b, "約30円") || !strings.Contains(b, ep.Link) {
+	if b := e.get("/episodes/1").Body.String(); !strings.Contains(b, "transcript&lt;/script&gt;") || !strings.Contains(b, "約30円") || !strings.Contains(b, ep.Link) {
 		t.Error("the episode page lacks the transcript, the cost or the link")
 	}
-	for _, p := range []string{"episodes/99", "episodes/x", "podcasts", "admin/podcasts/99", "admin/nope", "nope"} {
+	for _, p := range []string{"/episodes/99", "/episodes/x", "/podcasts/99", "/podcasts/1/nope", "/nope"} {
 		if w := e.get(p); w.Code != http.StatusNotFound {
 			t.Errorf("GET %q = %d", p, w.Code)
 		}
@@ -307,11 +310,11 @@ func TestPages_EscapeEverything(t *testing.T) {
 func TestForeignTranscriptHasItsOwnPage(t *testing.T) {
 	e := newEnv(t)
 	e.addEpisode("en")
-	b := e.get("episodes/1").Body.String()
+	b := e.get("/episodes/1").Body.String()
 	if strings.Contains(b, "transcript&lt;") || !strings.Contains(b, `episodes/1/transcript"`) || !strings.Contains(b, `<html lang="ja">`) {
 		t.Error("the episode page should link to the English transcript instead of holding it")
 	}
-	b = e.get("episodes/1/transcript").Body.String()
+	b = e.get("/episodes/1/transcript").Body.String()
 	if !strings.Contains(b, `<html lang="en">`) || !strings.Contains(b, "transcript&lt;") {
 		t.Error("the transcript page isn't marked as English")
 	}
@@ -320,22 +323,25 @@ func TestForeignTranscriptHasItsOwnPage(t *testing.T) {
 func TestFeed(t *testing.T) {
 	e := newEnv(t)
 	e.addEpisode("ja")
-	w := e.get("feed.xml")
+	w := e.get(e.feed)
 	f, err := gofeed.NewParser().ParseString(w.Body.String())
 	if err != nil || len(f.Items) != 1 {
 		t.Fatalf("feed: %v", err)
 	}
 	it := f.Items[0]
-	if it.Link != "https://kt.example.com"+e.root+"episodes/1" || it.Title != "<i>Show</i>: <script>t</script>" {
+	if it.Link != "https://kt.example.com/episodes/1" || it.Title != "<i>Show</i>: <script>t</script>" {
 		t.Errorf("item = %+v", it)
 	}
 	if strings.Contains(it.Description, "<script") || !strings.Contains(it.Description, "<li>要点</li>") {
 		t.Errorf("description = %q", it.Description)
 	}
-	if strings.Contains(it.GUID, strings.Trim(e.root, "/")) {
-		t.Error("the GUID holds the secret")
+	if strings.Contains(w.Body.String(), strings.Split(e.feed, "/")[1]) {
+		t.Error("the feed holds its own secret")
 	}
-	r := httptest.NewRequest(http.MethodGet, e.root+"feed.xml", nil)
+	if b := e.get("/").Body.String(); !strings.Contains(b, `value="https://kt.example.com`+e.feed+`"`) {
+		t.Error("the top page doesn't show the feed's URL")
+	}
+	r := httptest.NewRequest(http.MethodGet, e.feed, nil)
 	r.Header.Set("If-None-Match", w.Header().Get("ETag"))
 	w2 := httptest.NewRecorder()
 	e.srv.ServeHTTP(w2, r)
@@ -346,39 +352,39 @@ func TestFeed(t *testing.T) {
 
 func TestAddingShows(t *testing.T) {
 	e := newEnv(t)
-	b := e.get("admin/podcasts/add?q=tech").Body.String()
+	b := e.get("/podcasts/add?q=tech").Body.String()
 	if !strings.Contains(b, "tech FM") || !strings.Contains(b, "preview?url=https%3a%2f%2fexample.com%2ffeed%3fa%3d1%26b%3d2") {
 		t.Errorf("search results: %s", b)
 	}
 	for q, want := range map[string]string{
-		"https://example.com/site":                         e.root + "admin/podcasts/preview?url=https%3A%2F%2Fexample.com%2Fsite",
-		"https://podcasts.apple.com/jp/podcast/x/id123456": e.root + "admin/podcasts/preview?url=https%3A%2F%2Fexample.com%2Fapple.xml",
+		"https://example.com/site":                         "/podcasts/preview?url=https%3A%2F%2Fexample.com%2Fsite",
+		"https://podcasts.apple.com/jp/podcast/x/id123456": "/podcasts/preview?url=https%3A%2F%2Fexample.com%2Fapple.xml",
 	} {
-		if got := e.get("admin/podcasts/add?q=" + url.QueryEscape(q)).Header().Get("Location"); got != want {
+		if got := e.get("/podcasts/add?q=" + url.QueryEscape(q)).Header().Get("Location"); got != want {
 			t.Errorf("q=%s redirects to %q", q, got)
 		}
 	}
-	if b := e.get("admin/podcasts/add?q=" + url.QueryEscape("https://open.spotify.com/show/x")).Body.String(); !strings.Contains(b, "番組名で検索") {
+	if b := e.get("/podcasts/add?q=" + url.QueryEscape("https://open.spotify.com/show/x")).Body.String(); !strings.Contains(b, "番組名で検索") {
 		t.Error("no hint for a Spotify link")
 	}
-	if b := e.get("admin/podcasts/preview?url=https://example.com/f").Body.String(); !strings.Contains(b, "約30円") {
+	if b := e.get("/podcasts/preview?url=https://example.com/f").Body.String(); !strings.Contains(b, "約30円") {
 		t.Error("the preview doesn't estimate the cost")
 	}
 
-	w := e.post("admin/podcasts", url.Values{"url": {"https://example.com/f"}})
-	if w.Header().Get("Location") != e.root+"admin/podcasts/1" || e.changed != 1 {
+	w := e.post("/podcasts", url.Values{"url": {"https://example.com/f"}})
+	if w.Header().Get("Location") != "/podcasts/1" || e.changed != 1 {
 		t.Errorf("subscribe: %d %v, changed %d", w.Code, w.Header(), e.changed)
 	}
-	if w := e.post("admin/podcasts/1/language", url.Values{"language": {"EN"}}); w.Code != http.StatusSeeOther {
+	if w := e.post("/podcasts/1/language", url.Values{"language": {"EN"}}); w.Code != http.StatusSeeOther {
 		t.Errorf("language = %d", w.Code)
 	}
 	if p, _ := e.st.GetPodcast(context.Background(), 1); p.SpokenLanguage() != "en" {
 		t.Errorf("language = %q", p.SpokenLanguage())
 	}
-	if w := e.post("admin/podcasts/1/language", url.Values{"language": {"x;"}}); w.Code != http.StatusBadRequest {
+	if w := e.post("/podcasts/1/language", url.Values{"language": {"x;"}}); w.Code != http.StatusBadRequest {
 		t.Errorf("bad language = %d", w.Code)
 	}
-	e.post("admin/podcasts/1/unsubscribe", nil)
+	e.post("/podcasts/1/unsubscribe", nil)
 	if ps, _ := e.st.ListPodcasts(context.Background()); len(ps) != 0 || e.changed != 2 {
 		t.Errorf("after unsubscribing: %v, changed %d", ps, e.changed)
 	}
@@ -391,13 +397,13 @@ func TestOPML(t *testing.T) {
 	fw, _ := mw.CreateFormFile("file", "a.opml")
 	_, _ = fw.Write([]byte(`<opml version="2.0"><body><outline text="A" xmlUrl="https://example.com/a"/><outline text="B" xmlUrl="file:///etc/passwd"/></body></opml>`))
 	_ = mw.Close()
-	if w := e.do(http.MethodPost, e.root+"admin/podcasts.opml", mw.FormDataContentType(), strings.NewReader(body.String())); w.Code != http.StatusSeeOther {
+	if w := e.do(http.MethodPost, "/podcasts.opml", mw.FormDataContentType(), strings.NewReader(body.String())); w.Code != http.StatusSeeOther {
 		t.Fatalf("import = %d: %s", w.Code, w.Body)
 	}
 	if e.changed != 1 || e.sub.wakes != 1 {
 		t.Errorf("changed %d, wakes %d", e.changed, e.sub.wakes)
 	}
-	b := e.get("admin/podcasts.opml").Body.String()
+	b := e.get("/podcasts.opml").Body.String()
 	if !strings.Contains(b, "https://example.com/a") || strings.Contains(b, "passwd") {
 		t.Errorf("export = %s", b)
 	}

@@ -3,7 +3,7 @@
 忙しい人のための、自分用ポッドキャスト要約サーバー。
 
 登録した番組の新しい回を見つけて文字起こしし、30行ほどの日本語の要約にして RSS で配ります。
-RSS の各記事からは、要約と全文の文字起こしを載せたページに飛べます。
+要約は RSS の本文だけで読めます。全文の文字起こしは、各記事のリンク先(要パスワード)にあります。
 
 - **番組の登録:** Web 画面で番組名から検索するか、サイトやフィードの URL を貼ります。OPML の書き出しと取り込みもできます。
 - **海外の番組:** 要約はいつも日本語です。全文は原語のまま別ページに置くので、ブラウザの翻訳で読めます。
@@ -19,19 +19,14 @@ Go のバイナリ1つと SQLite、それに ffmpeg で動きます。
 ```sh
 go build -o kaitsumami ./cmd/kaitsumami
 export KT_AI_API_KEY=...            # さくらの AI Engine のトークン
-export KT_ADMIN_PASSWORD=...         # 管理画面のパスワード。自分で決めた長いもの
+export KT_ADMIN_PASSWORD=...         # 画面に入るパスワード。自分で決めた長いもの
 export KT_BASE_URL=https://kaitsumami.example.com
 ./kaitsumami serve
 ```
 
-別の端末で(同じ環境変数で)サイトの URL を表示します。
+`KT_BASE_URL` の URL をブラウザで開くと、ユーザー名(既定は `admin`)とパスワードを聞かれます。「追加」から番組を登録してください。
 
-```sh
-./kaitsumami url
-```
-
-出てきた URL をブラウザで開き、「追加」から番組を登録してください。ここでユーザー名(既定は `admin`)とパスワードを聞かれます。
-RSS リーダーに入れる URL は、トップページの下にあります。
+RSS リーダーに入れる URL は、トップページの下にあります。`./kaitsumami url` でも表示できます(同じ環境変数で動かしてください)。
 
 ### Docker
 
@@ -41,8 +36,9 @@ RSS リーダーに入れる URL は、トップページの下にあります�
 docker run -d --name kaitsumami -p 127.0.0.1:8090:8090 -v kaitsumami:/data \
   -e KT_AI_API_KEY -e KT_ADMIN_PASSWORD -e KT_BASE_URL=https://kaitsumami.example.com \
   ghcr.io/tokuhirom/kaitsumami:latest
-docker exec kaitsumami kaitsumami url
 ```
+
+RSS リーダーに入れる URL は `docker exec kaitsumami kaitsumami url` でも表示できます。
 
 タグは `latest` か、`2026.1222.0` のようなバージョンです。DB とバックアップは `/data` に入ります。
 
@@ -61,28 +57,25 @@ KT_ALLOW_PRIVATE_NETWORKS=true KT_DB_PATH=demo.db KT_ADMIN_PASSWORD="$(openssl r
 go run ./cmd/kaitsumami serve
 ```
 
-最初に表示される16文字が、管理画面(ユーザー名は `admin`)のパスワードです。
-
-URL は `KT_DB_PATH=demo.db go run ./cmd/kaitsumami url` で表示し、`http://127.0.0.1:8090` の後ろに付けて開きます。
+最初に表示される16文字がパスワード(ユーザー名は `admin`)です。`http://127.0.0.1:8090` を開きます。
 
 ## アクセス制限
 
-二段構えです。
-
-- **読むだけのページ**(トップ、RSS、要約、全文)は、推測できないランダムな文字列を含む URL だけで守ります。
-  RSS リーダーで読めるように、パスワードは聞きません。URL を知っている人は誰でも読めます。
-- **管理画面**(番組の一覧・登録・解除・設定、OPML、処理の開始、状況、費用)は、その URL に加えて Basic 認証が要ります。
-  `KT_ADMIN_PASSWORD` を設定していないと、管理画面は開きません。
+- **RSS** は `/<ランダムな文字列>/feed.xml` にあり、推測できない URL だけで守ります。RSS リーダーで読めるように、パスワードは
+  聞きません。URL を知っている人は、誰でも要約を読めます。
+- **それ以外の画面**(トップ、要約、全文、番組の登録、費用など)は普通の URL で、Basic 認証が要ります。
+  `KT_ADMIN_PASSWORD` を設定していないと、どの画面も開きません。
+- `/healthz` は死活監視用で、認証はありません。返すのは `ok` だけです。
 
 注意すること:
 
-- Basic 認証のパスワードは暗号化されずに流れるので、必ず HTTPS で公開してください。
-- 管理画面への書き込みは、同じサイトの画面から送られたものだけを受け付けます(CSRF 対策)。`Host` を書き換えるリバースプロキシを
+- Basic 認証のパスワードは暗号化されずに流れるので、必ず HTTPS で公開してください。試行回数の制限はないので、長いパスワードにしてください。
+- 登録や設定の変更は、同じサイトの画面から送られたものだけを受け付けます(CSRF 対策)。`Host` を書き換えるリバースプロキシを
   使うときは、`KT_BASE_URL` を設定してください。
-- URL の文字列は DB に入っていて、バックアップから戻しても変わりません。バックアップの置き場所も非公開にしてください。
-- URL が漏れたら `kaitsumami rotate-url` で作り直します。サーバーの再起動は要りません。RSS リーダーの登録は入れ直しです。
-- 全レスポンスに `Referrer-Policy: same-origin` と `X-Robots-Tag: noindex, nofollow` を付けていて、ほかのサイトに URL は伝わりません。
-  リバースプロキシのアクセスログには残ります。
+- RSS の URL の文字列は DB に入っていて、バックアップから戻しても変わりません。バックアップの置き場所も非公開にしてください。
+- RSS の URL が漏れたら `kaitsumami rotate-url` で作り直します。サーバーの再起動は要りません。RSS リーダーの登録は入れ直しです。
+- 全レスポンスに `Referrer-Policy: same-origin` と `X-Robots-Tag: noindex, nofollow` を付けています。
+  RSS の URL は、リバースプロキシのアクセスログには残ります。
 
 ## 費用
 
@@ -118,8 +111,8 @@ URL は `KT_DB_PATH=demo.db go run ./cmd/kaitsumami url` で表示し、`http://
 | 変数 | 既定 | 説明 |
 |---|---|---|
 | `KT_AI_API_KEY` | (なし) | AI API のキー。ないと、番組の登録だけができる状態で起動します。 |
-| `KT_ADMIN_PASSWORD` | (なし) | 管理画面のパスワード。ないと管理画面は閉じたままです。 |
-| `KT_ADMIN_USER` | `admin` | 管理画面のユーザー名。`:` は使えません。 |
+| `KT_ADMIN_PASSWORD` | (なし) | 画面に入る Basic 認証のパスワード。ないと、RSS 以外は閉じたままです。 |
+| `KT_ADMIN_USER` | `admin` | Basic 認証のユーザー名。`:` は使えません。 |
 | `KT_BASE_URL` | (なし) | 公開する URL の先頭。例: `https://kaitsumami.example.com`。ないときはリクエストから組み立てます。 |
 | `KT_LISTEN` | `127.0.0.1:8090` | 待ち受けるアドレス。`serve --listen` が優先です。 |
 | `KT_DB_PATH` | `kaitsumami.db` | SQLite のファイル。 |

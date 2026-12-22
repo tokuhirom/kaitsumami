@@ -39,7 +39,7 @@ func remote(t *testing.T, s3 *fakes.S3, generations int) *remotebackup.Client {
 }
 
 // The whole point: lose the machine, keep the subscriptions, the
-// transcripts and the secret URL.
+// transcripts and the key of the feeds' URLs.
 func TestBackupThenRestoreFromS3(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -67,7 +67,7 @@ func TestBackupThenRestoreFromS3(t *testing.T) {
 	if err := st.SavePart(ctx, ep.ID, store.Part{Text: "全文"}); err != nil {
 		t.Fatal(err)
 	}
-	secret, err := st.Secret(ctx)
+	key, err := st.FeedKey(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,8 +101,8 @@ func TestBackupThenRestoreFromS3(t *testing.T) {
 	if parts, err := st2.Parts(ctx, ep.ID); err != nil || len(parts) != 1 || parts[0].Text != "全文" {
 		t.Errorf("restored transcript = %+v, %v", parts, err)
 	}
-	if got, _ := st2.Secret(ctx); got != secret {
-		t.Error("the secret URL changed")
+	if got, _ := st2.FeedKey(ctx); got != key {
+		t.Error("the feeds' URLs changed")
 	}
 }
 

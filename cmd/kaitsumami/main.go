@@ -37,8 +37,8 @@ const usageText = `usage: kaitsumami <command> [args]
 
 commands:
   serve                     run the web server and the background worker
-  url                       print the feed's secret URL (only the path without KT_BASE_URL)
-  rotate-url                replace the feed's secret URL; the earlier one stops working
+  url                       print each show's secret feed URL (only the path without KT_BASE_URL)
+  rotate-url                replace every feed's secret URL; the earlier ones stop working
   import-opml <file.opml>   subscribe to every feed in an OPML file
   backup [dest.db]          back up now: to dest.db, or like the daily backup
   version                   print the version`
@@ -94,15 +94,24 @@ func cmdURL(rotate bool) error {
 		return err
 	}
 	defer st.Close()
-	get := st.Secret
+	get := st.FeedKey
 	if rotate {
-		get = st.RotateSecret
+		get = st.RotateFeedKey
 	}
-	secret, err := get(context.Background())
+	key, err := get(context.Background())
 	if err != nil {
 		return err
 	}
-	fmt.Println(cfg.BaseURL + web.FeedPath(secret))
+	ps, err := st.ListPodcasts(context.Background())
+	if err != nil {
+		return err
+	}
+	if len(ps) == 0 {
+		fmt.Fprintln(os.Stderr, "番組がまだ登録されていません。フィードは番組ごとにあります。")
+	}
+	for _, p := range ps {
+		fmt.Printf("%s\t%s\n", cfg.BaseURL+web.FeedPath(key, p.ID), strings.Join(strings.Fields(p.Title), " "))
+	}
 	return nil
 }
 
@@ -198,7 +207,7 @@ func cmdServe(args []string) error {
 		return err
 	}
 	defer st.Close()
-	if _, err := st.Secret(ctx); err != nil {
+	if _, err := st.FeedKey(ctx); err != nil {
 		return err
 	}
 
@@ -220,7 +229,7 @@ func cmdServe(args []string) error {
 	}
 	maint := newMaintenance(st, cfg, remote)
 	if cfg.AdminPassword == "" {
-		slog.Warn("kaitsumami: KT_ADMIN_PASSWORD is not set, so every page but the feed is closed")
+		slog.Warn("kaitsumami: KT_ADMIN_PASSWORD is not set, so every page but the feeds is closed")
 	}
 
 	problem := setupProblem(cfg)
@@ -252,7 +261,7 @@ func cmdServe(args []string) error {
 	}
 	slog.Info("kaitsumami: starting", "addr", cfg.Listen, "db", cfg.DBPath, "version", version,
 		"backup", cfg.BackupDir != "", "remote_backup", remote != nil)
-	slog.Info("kaitsumami: run `kaitsumami url` to see the address of the feed")
+	slog.Info("kaitsumami: run `kaitsumami url` to see the addresses of the feeds")
 
 	// The first job to fail stops the others.
 	runCtx, stop := context.WithCancel(ctx)

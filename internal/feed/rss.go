@@ -38,15 +38,20 @@ type rssGUID struct {
 type SummaryItem struct {
 	Title string
 	Link  string
-	GUID  string // must not contain the URL secret, so items stay the same after a rotation
+	GUID  string // must not contain the feed's token, so items stay the same after a rotation
 	Date  time.Time
 	HTML  string
 }
 
-// RenderRSS renders the output feed.
-func RenderRSS(link string, items []SummaryItem) ([]byte, error) {
+// Channel describes an output feed as a whole.
+type Channel struct {
+	Title, Link, Description string
+}
+
+// RenderRSS renders an output feed. The summaries are always Japanese.
+func RenderRSS(ch Channel, items []SummaryItem) ([]byte, error) {
 	doc := rssDocument{Version: "2.0", Channel: rssChannel{
-		Title: "kaitsumami", Link: link, Description: "ポッドキャストの要約", Language: "ja",
+		Title: ch.Title, Link: ch.Link, Description: ch.Description, Language: "ja",
 	}}
 	for i, it := range items {
 		if i == 0 {

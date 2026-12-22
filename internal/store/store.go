@@ -64,53 +64,55 @@ func dsn(path string) string {
 		"&_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)"
 }
 
-const secretKey = "url_secret"
+// Not "url_secret": v2026.1221.x put that one in the URL itself, so it may sit
+// in access logs.
+const feedKeySetting = "feed_key"
 
-// Secret returns the random path segment that guards the feed, creating it
-// on first use. It lives in the DB so that a restored
-// backup keeps the URL already registered in the feed reader.
-func (s *Store) Secret(ctx context.Context) (string, error) {
+// FeedKey returns the random key the feeds' unguessable URLs are derived
+// from, creating it on first use. It lives in the DB so that a restored
+// backup keeps the URLs already registered in the feed reader.
+func (s *Store) FeedKey(ctx context.Context) (string, error) {
 	var v string
-	err := s.Read.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, secretKey).Scan(&v)
+	err := s.Read.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, feedKeySetting).Scan(&v)
 	if err == nil {
 		return v, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("store: read secret: %w", err)
+		return "", fmt.Errorf("store: read feed key: %w", err)
 	}
-	fresh, err := newSecret()
+	fresh, err := newKey()
 	if err != nil {
 		return "", err
 	}
 	// DO NOTHING + re-read: a concurrent `kaitsumami url` may have won.
 	if _, err := s.Write.ExecContext(ctx,
-		`INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`, secretKey, fresh); err != nil {
-		return "", fmt.Errorf("store: save secret: %w", err)
+		`INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`, feedKeySetting, fresh); err != nil {
+		return "", fmt.Errorf("store: save feed key: %w", err)
 	}
-	if err := s.Write.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, secretKey).Scan(&v); err != nil {
-		return "", fmt.Errorf("store: read secret: %w", err)
+	if err := s.Write.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, feedKeySetting).Scan(&v); err != nil {
+		return "", fmt.Errorf("store: read feed key: %w", err)
 	}
 	return v, nil
 }
 
-// RotateSecret replaces the URL secret, so the feed moves to a new URL.
-func (s *Store) RotateSecret(ctx context.Context) (string, error) {
-	fresh, err := newSecret()
+// RotateFeedKey replaces the key, so every feed moves to a new URL.
+func (s *Store) RotateFeedKey(ctx context.Context) (string, error) {
+	fresh, err := newKey()
 	if err != nil {
 		return "", err
 	}
 	if _, err := s.Write.ExecContext(ctx,
 		`INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-		secretKey, fresh); err != nil {
-		return "", fmt.Errorf("store: rotate secret: %w", err)
+		feedKeySetting, fresh); err != nil {
+		return "", fmt.Errorf("store: rotate feed key: %w", err)
 	}
 	return fresh, nil
 }
 
-func newSecret() (string, error) {
+func newKey() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("store: generate secret: %w", err)
+		return "", fmt.Errorf("store: generate feed key: %w", err)
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }

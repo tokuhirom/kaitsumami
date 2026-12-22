@@ -65,6 +65,8 @@ jobs:
           docker logs kt
           curl -fsS http://127.0.0.1:8090/healthz
           # 要約の RSS が、イメージ内で作った URL で読める
-          curl -fsS "http://127.0.0.1:8090$(docker exec kt kaitsumami url)" | grep '<rss'
+          docker exec -i kt sh -c 'cat > /data/t.opml' <<< '<opml version="2.0"><body><outline text="Smoke" xmlUrl="https://example.com/feed.xml"/></body></opml>'
+          docker exec kt kaitsumami import-opml /data/t.opml
+          curl -fsS "http://127.0.0.1:8090$(docker exec kt kaitsumami url | cut -f1)" | grep '<rss'
           docker exec kt ffmpeg -v error -f lavfi -i sine=duration=2 -c:a libmp3lame -y /data/t.mp3
           docker exec kt ffprobe -v error -show_entries format=duration -of csv=p=0 /data/t.mp3

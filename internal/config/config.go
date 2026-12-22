@@ -21,8 +21,8 @@ type Config struct {
 	DBPath    string
 	WorkDir   string // where audio is downloaded and split; emptied after each episode
 	UserAgent string
-	// AdminUser and AdminPassword guard every page but the feed (HTTP Basic
-	// auth). Without a password the pages stay closed.
+	// AdminUser and AdminPassword guard every page but the feeds (HTTP
+	// Basic auth). Without a password the pages stay closed.
 	AdminUser     string
 	AdminPassword string
 	// AllowPrivateNetworks disables the SSRF guard on feed/audio fetches.

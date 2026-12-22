@@ -24,6 +24,8 @@ import (
 // Made-up credentials for the test server.
 const testUser, testPassword = "tester", "not-a-real-password"
 
+const testVersion = "2026.9999.0"
+
 type fakeSub struct {
 	st    *store.Store
 	wakes int
@@ -72,7 +74,7 @@ func newEnv(t *testing.T) *env {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	e := &env{t: t, st: st, sub: &fakeSub{st: st}}
-	e.srv, err = New(st, e.sub, fakeDir{}, func() { e.changed++ }, Options{BaseURL: "https://kt.example.com", LatestEpisodes: 3, YenPerMinute: 0.5, PricesKnown: true, MonthlyBudgetYen: 1500, AdminUser: testUser, AdminPassword: testPassword})
+	e.srv, err = New(st, e.sub, fakeDir{}, func() { e.changed++ }, Options{BaseURL: "https://kt.example.com", LatestEpisodes: 3, YenPerMinute: 0.5, PricesKnown: true, MonthlyBudgetYen: 1500, AdminUser: testUser, AdminPassword: testPassword, Version: testVersion})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,6 +410,39 @@ func TestFeedURL_IgnoresTheOldSecret(t *testing.T) {
 	}
 	if w := e.raw(http.MethodGet, e.feed, nil); w.Code != http.StatusOK {
 		t.Errorf("feed = %d", w.Code)
+	}
+}
+
+func TestVersionAndUptime(t *testing.T) {
+	e := newEnv(t)
+	e.addEpisode("ja")
+	e.srv.started = time.Date(2026, 12, 21, 23, 30, 0, 0, time.UTC)
+	e.srv.now = func() time.Time { return e.srv.started.Add(26*time.Hour + 59*time.Minute) }
+	if b := e.get("/status").Body.String(); !strings.Contains(b, "バージョン: "+testVersion) || !strings.Contains(b, "稼働時間: 1日2時間（2026-12-22 08:30 JST に起動）") {
+		t.Errorf("status = %s", b)
+	}
+	for _, p := range []string{"/", "/episodes/1", "/podcasts", "/costs", "/nope"} {
+		if b := e.get(p).Body.String(); !strings.Contains(b, "kaitsumami "+testVersion+"</footer>") {
+			t.Errorf("GET %q: no version in the footer", p)
+		}
+	}
+	// Not without the password.
+	for _, p := range []string{"/", "/status", "/healthz", e.feed} {
+		w := e.raw(http.MethodGet, p, nil)
+		if strings.Contains(w.Body.String()+fmt.Sprint(w.Header()), testVersion) {
+			t.Errorf("GET %q without a password shows the version", p)
+		}
+	}
+}
+
+func TestUptime(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		0: "1分未満", 59 * time.Second: "1分未満", time.Minute: "1分", 59*time.Minute + 59*time.Second: "59分",
+		time.Hour: "1時間0分", 24*time.Hour - time.Second: "23時間59分", 24 * time.Hour: "1日0時間", 100*24*time.Hour + 5*time.Hour: "100日5時間",
+	} {
+		if got := uptime(d); got != want {
+			t.Errorf("uptime(%v) = %q, want %q", d, got, want)
+		}
 	}
 }
 

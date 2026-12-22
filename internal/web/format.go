@@ -43,6 +43,20 @@ func length(sec int) string {
 	return fmt.Sprintf("%d時間%02d分", m/60, m%60)
 }
 
+// uptime rounds down, so that a server started a moment ago doesn't claim more.
+func uptime(d time.Duration) string {
+	m := int(d / time.Minute)
+	switch {
+	case m < 1:
+		return "1分未満"
+	case m < 60:
+		return fmt.Sprintf("%d分", m)
+	case m < 24*60:
+		return fmt.Sprintf("%d時間%d分", m/60, m%60)
+	}
+	return fmt.Sprintf("%d日%d時間", m/(24*60), m/60%24)
+}
+
 func clock(sec int) string {
 	return fmt.Sprintf("%d:%02d:%02d", sec/3600, sec/60%60, sec%60)
 }

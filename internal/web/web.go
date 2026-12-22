@@ -81,11 +81,12 @@ type Server struct {
 	// pagesHandler serves everything but the feeds and the health check.
 	pagesHandler http.Handler
 	now          func() time.Time
+	started      time.Time
 }
 
 // New builds the handler.
 func New(st *store.Store, sub Subscriber, dir directory.Directory, onChanged func(), opts Options) (*Server, error) {
-	s := &Server{st: st, sub: sub, dir: dir, onChanged: onChanged, opts: opts, pages: map[string]*template.Template{}, now: time.Now}
+	s := &Server{st: st, sub: sub, dir: dir, onChanged: onChanged, opts: opts, pages: map[string]*template.Template{}, now: time.Now, started: time.Now()}
 	for _, name := range []string{"home", "status", "episode", "transcript", "podcasts", "podcast", "add", "preview", "costs", "error"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+name+".html")
 		if err != nil {
@@ -298,6 +299,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	}
 	p := page{Title: "処理の状況", Nav: "status", Data: map[string]any{
 		"Pending": pending, "MonthYen": yen, "Budget": s.opts.MonthlyBudgetYen,
+		"Uptime": uptime(s.now().Sub(s.started)), "Started": s.started.In(jst.Zone).Format("2006-01-02 15:04"),
 	}}
 	if len(pending) > 0 && pending[0].Status == store.StatusRunning {
 		p.Refresh = 30
@@ -310,12 +312,12 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 func (s *Server) feed(w http.ResponseWriter, r *http.Request, podcastID int64) {
 	p, err := s.st.GetPodcast(r.Context(), podcastID)
 	if err != nil {
-		s.fail(w, err)
+		feedError(w, err)
 		return
 	}
 	eps, err := s.st.ListCompletedByPodcast(r.Context(), podcastID, feedItems)
 	if err != nil {
-		s.fail(w, err)
+		feedError(w, err)
 		return
 	}
 	items := make([]feed.SummaryItem, 0, len(eps))
@@ -335,13 +337,20 @@ func (s *Server) feed(w http.ResponseWriter, r *http.Request, podcastID int64) {
 	}
 	b, err := feed.RenderRSS(ch, items)
 	if err != nil {
-		s.fail(w, err)
+		feedError(w, err)
 		return
 	}
 	sum := sha256.Sum256(b)
 	w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:12])+`"`)
 	w.Header().Set("Content-Type", "application/rss+xml; charset=utf-8")
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
+}
+
+// feedError answers in plain text: the error page shows the version, which is
+// only for those who logged in.
+func feedError(w http.ResponseWriter, err error) {
+	slog.Error("web: feed failed", "error", err)
+	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
 // itemGUID identifies an episode by where it came from. Row ids would start

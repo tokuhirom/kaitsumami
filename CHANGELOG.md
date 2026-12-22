@@ -1,5 +1,9 @@
 # Changelog
 
+## [v2026.1222.1](https://github.com/tokuhirom/kaitsumami/compare/v2026.1222.0...v2026.1222.1) - 2026-12-22
+
+- 文字起こしの長い繰り返しを「うんうん…」と縮める by @tokuhirom in https://github.com/tokuhirom/kaitsumami/pull/9
+
 ## [v2026.1222.0](https://github.com/tokuhirom/kaitsumami/compare/v2026.1221.1...v2026.1222.0) - 2026-12-22
 
 - 要約の RSS を番組ごとに分ける by @tokuhirom in https://github.com/tokuhirom/kaitsumami/pull/5

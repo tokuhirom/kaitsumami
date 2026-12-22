@@ -14,7 +14,7 @@
 {{if .Notes}}<details><summary>ショーノート</summary><div{{if .Language}} lang="{{.Language}}"{{end}}>{{range $.Data.Notes}}{{if .}}<p>{{.}}</p>{{end}}{{end}}</div></details>{{end}}
 {{if and $.Data.Parts $.Data.Inline}}
 <section id="transcript"><h2>全文の文字起こし</h2>
-<p class="meta">自動の文字起こしなので、聞き間違いが含まれます。</p>
+<p class="meta">自動の文字起こしなので、聞き間違いが含まれます。同じ言葉が長く続くところは「…」で縮めています。</p>
 {{range $.Data.Parts}}<h3 class="time">{{.Start}} から</h3>{{range .Paragraphs}}<p>{{.}}</p>{{end}}{{end}}
 </section>
 {{end}}

@@ -28,6 +28,7 @@ import (
 	"github.com/tokuhirom/kaitsumami/internal/maintenance"
 	"github.com/tokuhirom/kaitsumami/internal/store"
 	"github.com/tokuhirom/kaitsumami/internal/summarize"
+	"github.com/tokuhirom/kaitsumami/internal/transcript"
 )
 
 const (
@@ -396,7 +397,7 @@ func (s *Server) loadTranscript(ctx context.Context, episodeID int64) ([]transcr
 	}
 	out := make([]transcriptPart, 0, len(parts))
 	for _, p := range parts {
-		out = append(out, transcriptPart{Start: clock(int(p.StartSec)), Paragraphs: Paragraphs(p.Text)})
+		out = append(out, transcriptPart{Start: clock(int(p.StartSec)), Paragraphs: Paragraphs(transcript.Collapse(p.Text))})
 	}
 	return out, nil
 }

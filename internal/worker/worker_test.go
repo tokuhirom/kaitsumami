@@ -330,3 +330,23 @@ func TestSubscribe_FindsTheFeedOfASite(t *testing.T) {
 		t.Error("subscribed to an audio file")
 	}
 }
+
+func TestLoopsAreCutFromThePromptOnly(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, nil)
+	// One loop runs across the cut between two chunks.
+	said := []string{"前半の話です。" + strings.Repeat("ふん", 3), strings.Repeat("ふん", 4) + "後半の話です。", "おわり。"}
+	e.ai.Say = func(n int, _ string) string { return said[n] }
+	e.serve("Solo Notes", "ja", ep(1))
+	id := e.subscribe()
+	e.process()
+
+	prompts := strings.Join(e.ai.Prompts(), "\n")
+	if !strings.Contains(prompts, "前半の話です。ふんふん…後半の話です。") || strings.Contains(prompts, "ふんふんふん") {
+		t.Errorf("prompts = %s", prompts)
+	}
+	parts, err := e.st.Parts(context.Background(), e.episodes(id)["g1"].ID)
+	if err != nil || len(parts) != 3 || parts[0].Text != said[0] || parts[1].Text != said[1] {
+		t.Errorf("the stored transcript changed: %+v, %v", parts, err)
+	}
+}

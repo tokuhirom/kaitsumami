@@ -7,6 +7,7 @@ kaitsumami の開発に関する指示。使い方と設定は README.md を参�
 - `cmd/kaitsumami` … 起動とサブコマンド
 - `internal/worker` … フィードの巡回と、取得 → 分割 → 文字起こし → 要約の流れ
 - `internal/ai` … OpenAI 互換 API のクライアント。`Transcriber` と `Chatter` が差し替え口
+- `internal/transcript` … 文字起こしの繰り返しを縮める。DB には元の文を残し、要約の前と表示のときだけ使う
 - `internal/directory` … 番組検索。`Directory` が差し替え口
 - `internal/safehttp` … フィードと音声の取得（SSRF 対策込み）
 - `internal/web` … 画面と RSS。JavaScript は使わない

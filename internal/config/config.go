@@ -159,7 +159,7 @@ func Load() (Config, error) {
 		def int
 	}{
 		{"KT_LATEST_EPISODES", &cfg.LatestEpisodes, 3},
-		{"KT_MAX_EPISODE_MINUTES", &cfg.MaxEpisodeMinutes, 180},
+		{"KT_MAX_EPISODE_MINUTES", &cfg.MaxEpisodeMinutes, 240},
 		{"KT_MONTHLY_BUDGET_YEN", &cfg.MonthlyBudgetYen, 1500},
 		{"KT_MAX_AUDIO_MB", &cfg.MaxAudioMB, 500},
 		{"KT_CHUNK_MINUTES", &cfg.ChunkMinutes, 25},

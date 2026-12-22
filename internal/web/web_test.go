@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -59,7 +60,7 @@ type env struct {
 	st      *store.Store
 	sub     *fakeSub
 	srv     *Server
-	feed    string // path of the feed
+	feed    string // path of the first show's feed
 	changed int
 }
 
@@ -75,11 +76,11 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret, err := st.Secret(context.Background())
+	key, err := st.FeedKey(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.feed = FeedPath(secret)
+	e.feed = FeedPath(key, 1)
 	return e
 }
 
@@ -136,8 +137,8 @@ func (e *env) addEpisode(lang string) store.Episode {
 	return ep
 }
 
-// Only the feed is reachable by its URL alone, and only by the right one.
-func TestSecret(t *testing.T) {
+// Only a feed is reachable by its URL alone, and only by the right one.
+func TestFeedURL(t *testing.T) {
 	e := newEnv(t)
 	e.addEpisode("ja")
 	w := e.raw(http.MethodGet, e.feed, nil)
@@ -147,20 +148,21 @@ func TestSecret(t *testing.T) {
 	if w.Header().Get("X-Robots-Tag") != "noindex, nofollow" || w.Header().Get("Referrer-Policy") != "same-origin" {
 		t.Errorf("headers = %v", w.Header())
 	}
-	secret := strings.Split(e.feed, "/")[1]
+	token := strings.Split(e.feed, "/")[3]
 	for _, p := range []string{
-		"/feed.xml", "//feed.xml", "/wrong/feed.xml", "/" + secret[:20] + "/feed.xml", e.feed + "/", "/x" + e.feed,
-		"/" + secret, "/" + secret + "/", "/" + secret + "/episodes/1", "/" + secret + "/admin/", "/robots.txt",
+		"/feed.xml", "//feed.xml", "/" + token + "/feed.xml", "/podcasts/1/feed.xml", "/podcasts/1//feed.xml", "/podcasts/1/" + token[:20] + "/feed.xml",
+		"/podcasts/2/" + token + "/feed.xml", "/podcasts/01/" + token + "/feed.xml", "/podcasts/x/" + token + "/feed.xml",
+		"/podcasts/1/" + token, "/podcasts/1/" + token + "/", e.feed + "/", "/x" + e.feed, "/robots.txt",
 	} {
 		w := e.raw(http.MethodGet, p, nil)
-		if w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), "Show") || strings.Contains(w.Body.String(), secret) {
+		if w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), "Show") || strings.Contains(w.Body.String(), token) {
 			t.Errorf("GET %q = %d", p, w.Code)
 		}
 	}
 	if w := e.raw(http.MethodPost, e.feed, nil); w.Code != http.StatusUnauthorized {
 		t.Errorf("POST to the feed = %d", w.Code)
 	}
-	if _, err := e.st.RotateSecret(context.Background()); err != nil {
+	if _, err := e.st.RotateFeedKey(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if w := e.raw(http.MethodGet, e.feed, nil); w.Code != http.StatusUnauthorized {
@@ -329,17 +331,14 @@ func TestFeed(t *testing.T) {
 		t.Fatalf("feed: %v", err)
 	}
 	it := f.Items[0]
-	if it.Link != "https://kt.example.com/episodes/1" || it.Title != "<i>Show</i>: <script>t</script>" {
+	if it.Link != "https://kt.example.com/episodes/1" || it.Title != "<script>t</script>" || f.Title != "<i>Show</i>" {
 		t.Errorf("item = %+v", it)
 	}
 	if strings.Contains(it.Description, "<script") || !strings.Contains(it.Description, "<li>要点</li>") {
 		t.Errorf("description = %q", it.Description)
 	}
-	if strings.Contains(w.Body.String(), strings.Split(e.feed, "/")[1]) {
-		t.Error("the feed holds its own secret")
-	}
-	if b := e.get("/").Body.String(); !strings.Contains(b, `value="https://kt.example.com`+e.feed+`"`) {
-		t.Error("the top page doesn't show the feed's URL")
+	if strings.Contains(w.Body.String(), strings.Split(e.feed, "/")[3]) {
+		t.Error("the feed holds its own token")
 	}
 	r := httptest.NewRequest(http.MethodGet, e.feed, nil)
 	r.Header.Set("If-None-Match", w.Header().Get("ETag"))
@@ -347,6 +346,68 @@ func TestFeed(t *testing.T) {
 	e.srv.ServeHTTP(w2, r)
 	if w2.Code != http.StatusNotModified {
 		t.Errorf("conditional GET = %d", w2.Code)
+	}
+}
+
+func TestFeedPerShow(t *testing.T) {
+	e := newEnv(t)
+	e.addEpisode("ja")
+	e.addEpisode("en")
+	ctx := context.Background()
+	if _, err := e.st.Write.ExecContext(ctx, `UPDATE podcasts SET title = 'Show ' || id, site_url = CASE id WHEN 1 THEN 'https://example.com/show' ELSE '' END`); err != nil {
+		t.Fatal(err)
+	}
+	key, err := e.st.FeedKey(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := map[int64]string{1: FeedPath(key, 1), 2: FeedPath(key, 2)}
+	for id, link := range map[int64]string{1: "https://example.com/show", 2: "https://kt.example.com/podcasts/2"} {
+		w := e.raw(http.MethodGet, paths[id], nil)
+		f, err := gofeed.NewParser().ParseString(w.Body.String())
+		if w.Code != http.StatusOK || err != nil || len(f.Items) != 1 {
+			t.Fatalf("show %d: %d, %v", id, w.Code, err)
+		}
+		if f.Title != fmt.Sprintf("Show %d", id) || f.Link != link || f.Items[0].Link != fmt.Sprintf("https://kt.example.com/episodes/%d", id) {
+			t.Errorf("show %d: %q %q %+v", id, f.Title, f.Link, f.Items[0])
+		}
+		// Knowing one feed must not give away the others.
+		for _, other := range []string{key, strings.Split(paths[3-id], "/")[3]} {
+			if strings.Contains(w.Body.String()+paths[id], other) {
+				t.Errorf("show %d gives away another feed", id)
+			}
+		}
+		if b := e.get(fmt.Sprintf("/podcasts/%d", id)).Body.String(); !strings.Contains(b, `value="https://kt.example.com`+paths[id]+`"`) {
+			t.Errorf("show %d: its page lacks the feed's URL", id)
+		}
+		if b := e.get("/podcasts").Body.String(); !strings.Contains(b, `href="`+paths[id]+`"`) {
+			t.Errorf("show %d: the list lacks the feed's URL", id)
+		}
+	}
+	if err := e.st.Unsubscribe(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if w := e.raw(http.MethodGet, paths[1], nil); w.Code != http.StatusOK {
+		t.Errorf("after unsubscribing = %d", w.Code)
+	}
+}
+
+// The combined feed of v2026.1221 is gone, and the secret in its URL (which
+// may be in access logs) must not lead to the new ones.
+func TestFeedURL_IgnoresTheOldSecret(t *testing.T) {
+	e := newEnv(t)
+	e.addEpisode("ja")
+	const old = "made-up-old-secret"
+	if _, err := e.st.Write.ExecContext(context.Background(), `INSERT INTO settings(key, value) VALUES ('url_secret', ?)`, old); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"/" + old + "/feed.xml", FeedPath(old, 1)} {
+		if w := e.raw(http.MethodGet, p, nil); w.Code != http.StatusUnauthorized {
+			t.Errorf("GET %q = %d", p, w.Code)
+		}
+	}
+	if w := e.raw(http.MethodGet, e.feed, nil); w.Code != http.StatusOK {
+		t.Errorf("feed = %d", w.Code)
 	}
 }
 

@@ -2,7 +2,7 @@
 
 忙しい人のための、自分用ポッドキャスト要約サーバー。
 
-登録した番組の新しい回を見つけて文字起こしし、30行ほどの日本語の要約にして RSS で配ります。
+登録した番組の新しい回を見つけて文字起こしし、30行ほどの日本語の要約にして、番組ごとの RSS で配ります。
 要約は RSS の本文だけで読めます。全文の文字起こしは、各記事のリンク先(要パスワード)にあります。
 
 - **番組の登録:** Web 画面で番組名から検索するか、サイトやフィードの URL を貼ります。OPML の書き出しと取り込みもできます。
@@ -26,7 +26,8 @@ export KT_BASE_URL=https://kaitsumami.example.com
 
 `KT_BASE_URL` の URL をブラウザで開くと、ユーザー名(既定は `admin`)とパスワードを聞かれます。「追加」から番組を登録してください。
 
-RSS リーダーに入れる URL は、トップページの下にあります。`./kaitsumami url` でも表示できます(同じ環境変数で動かしてください)。
+RSS リーダーに入れる URL は番組ごとにあり、番組のページと一覧に出ます。
+`./kaitsumami url` でも、全部の URL を表示できます(同じ環境変数で動かしてください)。
 
 ### Docker
 
@@ -38,7 +39,7 @@ docker run -d --name kaitsumami -p 127.0.0.1:8090:8090 -v kaitsumami:/data \
   ghcr.io/tokuhirom/kaitsumami:latest
 ```
 
-RSS リーダーに入れる URL は `docker exec kaitsumami kaitsumami url` でも表示できます。
+番組ごとの RSS の URL は `docker exec kaitsumami kaitsumami url` でも表示できます。
 
 タグは `latest` か、`2026.1222.0` のようなバージョンです。DB とバックアップは `/data` に入ります。
 
@@ -61,8 +62,9 @@ go run ./cmd/kaitsumami serve
 
 ## アクセス制限
 
-- **RSS** は `/<ランダムな文字列>/feed.xml` にあり、推測できない URL だけで守ります。RSS リーダーで読めるように、パスワードは
-  聞きません。URL を知っている人は、誰でも要約を読めます。
+- **RSS** は番組ごとに `/podcasts/<番号>/<推測できない文字列>/feed.xml` にあり、この URL だけで守ります。RSS リーダーで読めるように、
+  パスワードは聞きません。URL を知っている人は、誰でもその番組の要約を読めます。文字列は番組ごとに違うので、ほかの番組の URL は
+  わかりません。
 - **それ以外の画面**(トップ、要約、全文、番組の登録、費用など)は普通の URL で、Basic 認証が要ります。
   `KT_ADMIN_PASSWORD` を設定していないと、どの画面も開きません。
 - `/healthz` は死活監視用で、認証はありません。返すのは `ok` だけです。
@@ -72,8 +74,9 @@ go run ./cmd/kaitsumami serve
 - Basic 認証のパスワードは暗号化されずに流れるので、必ず HTTPS で公開してください。試行回数の制限はないので、長いパスワードにしてください。
 - 登録や設定の変更は、同じサイトの画面から送られたものだけを受け付けます(CSRF 対策)。`Host` を書き換えるリバースプロキシを
   使うときは、`KT_BASE_URL` を設定してください。
-- RSS の URL の文字列は DB に入っていて、バックアップから戻しても変わりません。バックアップの置き場所も非公開にしてください。
-- RSS の URL が漏れたら `kaitsumami rotate-url` で作り直します。サーバーの再起動は要りません。RSS リーダーの登録は入れ直しです。
+- RSS の URL の元になる鍵は DB に入っていて、バックアップから戻しても変わりません。バックアップの置き場所も非公開にしてください。
+- RSS の URL が漏れたら `kaitsumami rotate-url` で作り直します。サーバーの再起動は要りません。全部の番組の URL が変わるので、
+  RSS リーダーの登録は入れ直しです。
 - 全レスポンスに `Referrer-Policy: same-origin` と `X-Robots-Tag: noindex, nofollow` を付けています。
   RSS の URL は、リバースプロキシのアクセスログには残ります。
 
@@ -155,7 +158,8 @@ feedla の `FR_BACKUP_*` と同じ形です。prefix は分けてあるので、
 | `KT_BACKUP_REMOTE_PREFIX` | `kaitsumami/` | オブジェクトキーの prefix。 |
 | `KT_BACKUP_REMOTE_GENERATIONS` | `5` | ストレージに残す世代数。 |
 
-- 1日1回と、番組を登録・解除した1分後に、`kaitsumami-YYYYMMDD.db` と `.opml` を保存します。
+- 1日1回と、番組を登録・解除した1分後に、`kaitsumami-YYYYMMDD.db` と `.opml` を保存します。OPML に入るのは番組の元のフィードで、
+  要約の RSS の URL は入りません。
 - `KT_DB_PATH` のファイルがない状態で `serve` すると、手元とストレージのうち新しいほうから戻します。
 - 番組が一度も登録されていない DB は保存しません。空の DB で良いバックアップを上書きしないためです。
 - `kaitsumami backup` ですぐに保存、`kaitsumami backup <file>` で好きな場所に書き出します。

@@ -102,7 +102,7 @@ func TestOPML_RoundTrip(t *testing.T) {
 
 func TestRenderRSS_IsReadableByAFeedParser(t *testing.T) {
 	date := time.Date(2026, 12, 21, 3, 0, 0, 0, time.UTC)
-	b, err := RenderRSS("https://example.com/s/", []SummaryItem{{Title: "a & b \x01", Link: "https://example.com/s/episodes/1", GUID: "g1", Date: date, HTML: "<p>x &lt;y&gt; ]]&gt;</p>"}})
+	b, err := RenderRSS(Channel{Title: "A & B", Link: "https://example.com/s/", Description: "d"}, []SummaryItem{{Title: "a & b \x01", Link: "https://example.com/s/episodes/1", GUID: "g1", Date: date, HTML: "<p>x &lt;y&gt; ]]&gt;</p>"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +112,9 @@ func TestRenderRSS_IsReadableByAFeedParser(t *testing.T) {
 	f, err := gofeed.NewParser().ParseString(string(b))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if f.Title != "A & B" || f.Link != "https://example.com/s/" {
+		t.Errorf("channel = %q %q", f.Title, f.Link)
 	}
 	it := f.Items[0]
 	if it.GUID != "g1" || it.Description != "<p>x &lt;y&gt; ]]&gt;</p>" || !it.PublishedParsed.Equal(date) || it.Link != "https://example.com/s/episodes/1" {

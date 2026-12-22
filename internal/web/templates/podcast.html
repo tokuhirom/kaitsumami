@@ -5,6 +5,9 @@
 {{if not .Active}}<p class="notice">この番組は登録を解除しています。</p>{{end}}
 {{if .LastError}}<p class="error">{{.LastError}}</p>{{end}}
 {{if .Description}}<details><summary>番組の説明</summary>{{range $.Data.Description}}{{if .}}<p>{{.}}</p>{{end}}{{end}}</details>{{end}}
+<h2>この番組の要約の RSS</h2>
+<p><input class="wide" type="text" readonly value="{{$.Data.FeedURL}}" aria-label="この番組の要約の RSS の URL"></p>
+<p class="meta">RSS リーダーに登録する URL です。パスワードなしで読めるので、人には教えないでください。</p>
 <h2>エピソード</h2>
 {{if $.Data.Episodes}}<ul class="list">
 {{range $.Data.Episodes}}<li><a href="/episodes/{{.ID}}">{{.Title}}</a>

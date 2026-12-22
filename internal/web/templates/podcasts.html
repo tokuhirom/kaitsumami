@@ -6,7 +6,8 @@
 {{range .Data.Podcasts}}<li>
 {{if .ImageURL}}<img src="{{.ImageURL}}" alt="" width="56" height="56" loading="lazy">{{else}}<span class="noimg"></span>{{end}}
 <div><a href="/podcasts/{{.ID}}">{{.Title}}</a>
-{{if .LastError}}<div class="error">{{.LastError}}</div>{{else}}<div class="meta">{{with date .LastFetchedAt}}最終確認 {{.}}{{else}}これから確認します{{end}}</div>{{end}}</div>
+{{if .LastError}}<div class="error">{{.LastError}}</div>{{else}}<div class="meta">{{with date .LastFetchedAt}}最終確認 {{.}}{{else}}これから確認します{{end}}</div>{{end}}
+<div class="meta"><a href="{{index $.Data.Feeds .ID}}">要約の RSS</a></div></div>
 </li>{{end}}
 </ul>
 {{else}}<p>登録している番組はありません。</p>{{end}}
@@ -16,5 +17,6 @@
 <label>OPML ファイル <input type="file" name="file" accept=".opml,.xml" required></label>
 <button>取り込む</button>
 </form>
+<p class="meta">OPML に入るのは番組の元のフィードです。要約の RSS は入りません。</p>
 <p class="meta">取り込んだ番組も、それぞれ新しい回から自動で要約が始まり、費用がかかります。</p>
 {{end}}

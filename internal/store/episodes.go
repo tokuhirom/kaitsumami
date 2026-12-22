@@ -161,6 +161,11 @@ func (s *Store) ListCompleted(ctx context.Context, limit int) ([]Episode, error)
 	return s.queryEpisodes(ctx, episodeSelect+`WHERE e.completed_at IS NOT NULL ORDER BY e.completed_at DESC, e.id DESC LIMIT ?`, limit)
 }
 
+// ListCompletedByPodcast is ListCompleted for one show.
+func (s *Store) ListCompletedByPodcast(ctx context.Context, podcastID int64, limit int) ([]Episode, error) {
+	return s.queryEpisodes(ctx, episodeSelect+`WHERE e.podcast_id = ? AND e.completed_at IS NOT NULL ORDER BY e.completed_at DESC, e.id DESC LIMIT ?`, podcastID, limit)
+}
+
 // ListPending returns what is running, waiting or failed.
 func (s *Store) ListPending(ctx context.Context, limit int) ([]Episode, error) {
 	return s.queryEpisodes(ctx, episodeSelect+`WHERE p.active = 1 AND e.status IN ('running', 'queued', 'failed')

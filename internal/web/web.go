@@ -1,14 +1,16 @@
-// Package web serves the summary feed and the pages. Feed readers can't be
-// relied on to log in, so the feed is guarded by an unguessable URL instead;
+// Package web serves the summary feeds and the pages. Feed readers can't be
+// relied on to log in, so each feed is guarded by an unguessable URL instead;
 // everything else needs HTTP Basic auth.
 package web
 
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -76,7 +78,7 @@ type Server struct {
 	opts      Options
 	pages     map[string]*template.Template
 	csrf      *http.CrossOriginProtection
-	// pagesHandler serves everything but the feed and the health check.
+	// pagesHandler serves everything but the feeds and the health check.
 	pagesHandler http.Handler
 	now          func() time.Time
 }
@@ -155,10 +157,24 @@ func credentialHash(user, password string) [sha256.Size]byte {
 	return sha256.Sum256([]byte(user + ":" + password))
 }
 
-// FeedPath is the feed's path, the only one guarded by the secret.
-func FeedPath(secret string) string { return "/" + secret + "/feed.xml" }
+// FeedPath is the path of a show's feed. Its token is derived from the key,
+// so it gives away neither the key nor another show's token.
+func FeedPath(key string, podcastID int64) string {
+	id := strconv.FormatInt(podcastID, 10)
+	mac := hmac.New(sha256.New, []byte(key))
+	mac.Write([]byte(id))
+	return "/podcasts/" + id + "/" + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)) + "/feed.xml"
+}
 
-// ServeHTTP lets the health check and the feed through and sends everything
+// podcastInPath returns the id of the show a feed path claims to be for.
+func podcastInPath(path string) int64 {
+	rest, _ := strings.CutPrefix(path, "/podcasts/")
+	id, _, _ := strings.Cut(rest, "/")
+	n, _ := strconv.ParseInt(id, 10, 64)
+	return n
+}
+
+// ServeHTTP lets the health check and the feeds through and sends everything
 // else to the password check.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
@@ -176,14 +192,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.HasSuffix(r.URL.Path, "/feed.xml") {
-		secret, err := s.st.Secret(r.Context())
+		key, err := s.st.FeedKey(r.Context())
 		if err != nil {
-			slog.Error("web: read secret", "error", err)
+			slog.Error("web: read feed key", "error", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		if subtle.ConstantTimeCompare([]byte(r.URL.Path), []byte(FeedPath(secret))) == 1 {
-			s.feed(w, r)
+		n := podcastInPath(r.URL.Path)
+		if subtle.ConstantTimeCompare([]byte(r.URL.Path), []byte(FeedPath(key, n))) == 1 {
+			s.feed(w, r, n)
 			return
 		}
 	}
@@ -237,7 +254,7 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		s.message(w, http.StatusNotFound, "見つかりません", "このページはありません。")
 		return
 	}
-	slog.Error("web: request failed", "error", err) // the feed's path holds the secret, so it isn't logged
+	slog.Error("web: request failed", "error", err) // a feed's path is a secret, so it isn't logged
 	s.message(w, http.StatusInternalServerError, "エラー", "処理に失敗しました。サーバーのログを見てください。")
 }
 
@@ -265,14 +282,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	secret, err := s.st.Secret(r.Context())
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	s.render(w, http.StatusOK, "home", page{Title: "要約", Nav: "home", Data: map[string]any{
-		"Done": done, "FeedURL": s.origin(r) + FeedPath(secret),
-	}})
+	s.render(w, http.StatusOK, "home", page{Title: "要約", Nav: "home", Data: map[string]any{"Done": done}})
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
@@ -295,25 +305,35 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "status", p)
 }
 
-func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
-	eps, err := s.st.ListCompleted(r.Context(), feedItems)
+// feed serves the summaries of one show. It keeps working after the show is
+// unsubscribed, like the summaries themselves.
+func (s *Server) feed(w http.ResponseWriter, r *http.Request, podcastID int64) {
+	p, err := s.st.GetPodcast(r.Context(), podcastID)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	base := s.origin(r) + "/"
+	eps, err := s.st.ListCompletedByPodcast(r.Context(), podcastID, feedItems)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	items := make([]feed.SummaryItem, 0, len(eps))
 	for _, e := range eps {
-		link := base + "episodes/" + strconv.FormatInt(e.ID, 10)
+		link := s.origin(r) + "/episodes/" + strconv.FormatInt(e.ID, 10)
 		items = append(items, feed.SummaryItem{
-			Title: e.PodcastTitle + ": " + e.Title,
+			Title: e.Title,
 			Link:  link,
 			GUID:  itemGUID(e),
 			Date:  e.CompletedAt,
 			HTML:  feedHTML(e, link),
 		})
 	}
-	b, err := feed.RenderRSS(base, items)
+	ch := feed.Channel{Title: p.Title, Link: p.SiteURL, Description: p.Title + " の要約"}
+	if ch.Link == "" {
+		ch.Link = s.origin(r) + "/podcasts/" + strconv.FormatInt(p.ID, 10)
+	}
+	b, err := feed.RenderRSS(ch, items)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -442,7 +462,16 @@ func (s *Server) podcasts(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.render(w, http.StatusOK, "podcasts", page{Title: "番組", Nav: "podcasts", Data: map[string]any{"Podcasts": ps}})
+	key, err := s.st.FeedKey(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	feeds := make(map[int64]string, len(ps))
+	for _, p := range ps {
+		feeds[p.ID] = FeedPath(key, p.ID)
+	}
+	s.render(w, http.StatusOK, "podcasts", page{Title: "番組", Nav: "podcasts", Data: map[string]any{"Podcasts": ps, "Feeds": feeds}})
 }
 
 // add lists search results. A pasted URL goes to the preview instead.
@@ -543,12 +572,18 @@ func (s *Server) podcast(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	key, err := s.st.FeedKey(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	yen := 0.0
 	for _, e := range eps {
 		yen += e.Yen
 	}
 	s.render(w, http.StatusOK, "podcast", page{Title: p.Title, Nav: "podcasts", Data: map[string]any{
 		"Podcast": p, "Episodes": eps, "Yen": yen, "Description": strings.Split(p.Description, "\n"),
+		"FeedURL": s.origin(r) + FeedPath(key, p.ID),
 	}})
 }
 

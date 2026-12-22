@@ -20,6 +20,7 @@ import (
 	"github.com/tokuhirom/kaitsumami/internal/safehttp"
 	"github.com/tokuhirom/kaitsumami/internal/store"
 	"github.com/tokuhirom/kaitsumami/internal/summarize"
+	"github.com/tokuhirom/kaitsumami/internal/transcript"
 )
 
 const (
@@ -349,7 +350,7 @@ func (w *Worker) process(ctx context.Context, ep store.Episode) error {
 		return err
 	}
 	summary, err := summarize.Summarize(ctx, w.chatter, summarize.Input{
-		Podcast: ep.PodcastTitle, Title: ep.Title, Notes: ep.Notes, Transcript: strings.Join(texts, "\n"),
+		Podcast: ep.PodcastTitle, Title: ep.Title, Notes: ep.Notes, Transcript: transcript.Collapse(strings.Join(texts, "\n")),
 	}, w.cfg.Summary, w.recorder(ctx, ep.ID, "chat", w.chat, 0))
 	if err != nil {
 		return err

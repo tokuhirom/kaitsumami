@@ -311,6 +311,19 @@ func TestPages_EscapeEverything(t *testing.T) {
 	}
 }
 
+func TestTranscriptLoopsAreCut(t *testing.T) {
+	e := newEnv(t)
+	ep := e.addEpisode("ja")
+	if err := e.st.SavePart(context.Background(), ep.ID, store.Part{Index: 1, StartSec: 60, Text: "はい。" + strings.Repeat("うん", 10) + "それで"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"/episodes/1", "/episodes/1/transcript"} {
+		if b := e.get(p).Body.String(); !strings.Contains(b, "はい。うんうん…それで") {
+			t.Errorf("GET %q shows the loop", p)
+		}
+	}
+}
+
 func TestForeignTranscriptHasItsOwnPage(t *testing.T) {
 	e := newEnv(t)
 	e.addEpisode("en")

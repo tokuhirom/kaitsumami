@@ -10,4 +10,6 @@
 </li>{{end}}
 </ul>
 {{else}}<p>処理中や待ちの回はありません。</p>{{end}}
+<h2>サーバー</h2>
+<p>バージョン: {{.Version}}<br>稼働時間: {{.Data.Uptime}}（{{.Data.Started}} JST に起動）</p>
 {{end}}

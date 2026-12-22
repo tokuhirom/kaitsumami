@@ -8,7 +8,7 @@ func TestLoad_Defaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Transcribe.APIKey != "k" || cfg.LatestEpisodes != 3 || cfg.SummaryLines != 30 {
+	if cfg.Transcribe.APIKey != "k" || cfg.LatestEpisodes != 3 || cfg.MaxEpisodeMinutes != 240 || cfg.SummaryLines != 30 {
 		t.Errorf("cfg = %+v", cfg)
 	}
 	want := Prices{AudioKnown: true, ChatKnown: true, YenPerMinute: 0.5, YenPer10kInput: 0.15, YenPer10kOutput: 0.75}
